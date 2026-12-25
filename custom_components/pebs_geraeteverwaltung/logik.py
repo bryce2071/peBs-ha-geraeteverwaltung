@@ -6,19 +6,25 @@ Assistenten zuordnen, Kaufdaten aus der peBs Garantieablaufliste dazunehmen.
 
 from __future__ import annotations
 
+import calendar
 import ipaddress
 import math
 import re
 import secrets
-from datetime import date, datetime
+from datetime import date, datetime, timedelta
 from typing import Any
 from urllib.parse import urlsplit
 
 from .const import (
+    BALD_TAGE,
     BEREICHE,
     DOK_ARTEN,
+    GARANTIE_ARTEN,
+    GARANTIE_DOKUMENTE,
     MAX_DOKUMENTE,
     MAX_EINTRAEGE,
+    MAX_MENGE,
+    MAX_MONATE,
     MAX_NOTIZ,
     MAX_TEXT,
     MAX_VERWORFEN,
@@ -137,10 +143,10 @@ def neue_id(vorhanden: Any) -> str:
             return k
 
 
-def ip_sauber(wert: Any) -> str:
-    """IPv4- oder IPv6-Adresse – leer, wenn es keine ist."""
+def ip_aus_url(url: Any) -> str:
+    """Steht in der Adresse der Bedienoberfläche eine IP-Adresse, ist das die des Geräts."""
     try:
-        return str(ipaddress.ip_address(txt(wert, 60).split("/")[0].split("%")[0]))
+        return str(ipaddress.ip_address(urlsplit(txt(url, 600)).hostname or ""))
     except ValueError:
         return ""
 
@@ -151,11 +157,6 @@ def mac_sauber(wert: Any) -> str:
     if not re.fullmatch(r"[0-9A-F]{12}", s) or s in ("0" * 12, "F" * 12):
         return ""
     return ":".join(s[i:i + 2] for i in range(0, 12, 2))
-
-
-def mac_wechselnd(mac: str) -> bool:
-    """Zufällige (private) MAC-Adresse, wie Handys sie nutzen – taugt nicht als feste Kennung eines Geräts."""
-    return bool(mac) and bool(int(mac[:2], 16) & 2)
 
 
 def url_sauber(wert: Any) -> str:
@@ -177,18 +178,87 @@ def nummer(wert: Any) -> str:
     return re.sub(r"[^A-Z0-9]", "", txt(wert, 80).upper())
 
 
+# ---------------------------------------------------------------- Fristen
+
+def monate_plus(tag: date, monate: int) -> date:
+    """Tag plus Monate: derselbe Tag im Zielmonat, sonst dessen letzter Tag (31.01. + 1 Monat = 28./29.02.) – so endet
+    eine Frist nach Monaten oder Jahren (§ 188 BGB: Kauf am 15.03.2026, zwei Jahre → bis einschließlich 15.03.2028)."""
+    m = tag.month - 1 + int(monate)
+    j = tag.year + m // 12
+    mo = m % 12 + 1
+    return date(j, mo, min(tag.day, calendar.monthrange(j, mo)[1]))
+
+
+def monate_zwischen(a: date, b: date) -> int:
+    """Volle Monate von a bis b – ein Tag Spielraum („bis zum Vortag“ zählt als voller Monat)."""
+    if b < a:
+        return -monate_zwischen(b, a)
+    n = (b.year - a.year) * 12 + (b.month - a.month)
+    grenze = b + timedelta(days=1)
+    while n > 0 and monate_plus(a, n) > grenze:
+        n -= 1
+    while monate_plus(a, n + 1) <= grenze:
+        n += 1
+    return n
+
+
+def dauer_text(monate: int | None) -> str:
+    """24 → „2 Jahre“, 30 → „2 Jahre 6 Monate“, 6 → „6 Monate“."""
+    if monate is None or monate <= 0:
+        return ""
+    j, m = divmod(int(monate), 12)
+    teile = []
+    if j:
+        teile.append(f"{j}{NB}Jahr" if j == 1 else f"{j}{NB}Jahre")
+    if m:
+        teile.append(f"{m}{NB}Monat" if m == 1 else f"{m}{NB}Monate")
+    return " ".join(teile)
+
+
+def _vor(n: int, einheit: str) -> str:
+    """Dativ für „vor …“: vor 1 Tag, vor 3 Tagen, vor 2 Monaten, vor 1 Jahr."""
+    mehr = {"Tag": "Tagen", "Monat": "Monaten", "Jahr": "Jahren"}[einheit]
+    return f"{n}{NB}{einheit if n == 1 else mehr}"
+
+
+def rest_text(heute: date, ende: date | None) -> str:
+    """„noch 1 Jahr 3 Monate“, „noch 12 Tage“, „endet heute“, „vor 3 Monaten abgelaufen“."""
+    if ende is None:
+        return ""
+    tage = (ende - heute).days
+    if tage < 0:
+        vorbei = -tage
+        if vorbei == 1:
+            return "gestern abgelaufen"
+        if vorbei < 31:
+            return f"vor {_vor(vorbei, 'Tag')} abgelaufen"
+        mon = monate_zwischen(ende, heute)
+        if mon < 12:
+            return f"vor {_vor(max(1, mon), 'Monat')} abgelaufen"
+        return f"vor {_vor(mon // 12, 'Jahr')} abgelaufen"
+    if tage == 0:
+        return "endet heute"
+    if tage == 1:
+        return "endet morgen"
+    mon = monate_zwischen(heute, ende)
+    if tage < 31 or mon < 1:
+        return f"noch {tage}{NB}Tage"
+    return f"noch {dauer_text(mon)}"
+
+
 # ---------------------------------------------------------------- Speicher
 
 _TEXTE = {"name": MAX_TEXT, "hersteller": 80, "modell": 120, "artikelnummer": 80, "seriennummer": 80, "bereich": 60,
-          "standort": 80, "haendler": 100, "bestellnummer": 80, "netzname": 80, "firmware": 60, "person": 60}
-_DATEN = {"kaufdatum": "Kaufdatum", "inbetrieb": "In Betrieb seit", "garantie_bis": "Garantie bis"}
+          "standort": 80, "haendler": 100, "bestellnummer": 80, "netzname": 80, "firmware": 60, "person": 60,
+          "ip": 80, "mac": 40}  # IP- und MAC-Adresse sind freie Felder: keine Prüfung, keine Abfragen (Wunsch des Nutzers)
+_DATEN = {"kaufdatum": "Kaufdatum", "inbetrieb": "In Betrieb seit", "garantie_start": "Garantiestart",
+          "garantie_bis": "Garantie bis"}
 _URLS = {"handbuch_url": "Link zum Handbuch", "web_url": "Bedienoberfläche"}
 
 
 def einstellungen_sauber(roh: Any) -> dict[str, Any]:
     r = roh if isinstance(roh, dict) else {}
-    return {"nur_admins": bool(r.get("nur_admins", False)), "aus_ha": bool(r.get("aus_ha", True)),
-            "aus_fritz": bool(r.get("aus_fritz", True))}
+    return {"nur_admins": bool(r.get("nur_admins", False)), "aus_ha": bool(r.get("aus_ha", True))}
 
 
 def dokument_sauber(roh: Any) -> dict[str, Any] | None:
@@ -197,10 +267,11 @@ def dokument_sauber(roh: Any) -> dict[str, Any] | None:
     pid = ganz_sauber(roh.get("paperless_id"), 1, 10**12)
     if pid is None:
         return None
+    von = txt(roh.get("von"), 20)
     titel, typ, art = txt(roh.get("titel"), 200), txt(roh.get("typ"), 80), txt(roh.get("art"), 20)
     return {"paperless_id": pid, "titel": titel, "datum": datum_sauber(roh.get("datum")) or "", "typ": typ,
             "korrespondent": txt(roh.get("korrespondent"), 100),
-            "art": art if art in DOK_ARTEN else dok_art(f"{typ} {titel}")}
+            "art": art if art in DOK_ARTEN else dok_art(f"{typ} {titel}"), "von": von, "zeit": txt(roh.get("zeit"), 40)}
 
 
 def dok_art(text: str) -> str:
@@ -209,6 +280,8 @@ def dok_art(text: str) -> str:
         return "handbuch"
     if re.search(r"rechnung|invoice|kassen|quittung|kaufbeleg", t):
         return "rechnung"
+    if "garantie" in t:
+        return "garantie"
     if "typenschild" in t:
         return "typenschild"
     if re.search(r"protokoll|bericht|systeminformation|prüf", t):
@@ -226,9 +299,23 @@ def weitere_sauber(roh: Any) -> list[dict[str, str]]:
     return aus[:MAX_WEITERE]
 
 
+def fall_sauber(roh: Any) -> dict[str, str] | None:
+    """Garantiefall: was wann gemeldet wurde."""
+    r = roh if isinstance(roh, dict) else {}
+    notiz, tag = mehrzeilig(r.get("notiz"), 600), datum_sauber(r.get("datum")) or ""
+    return {"datum": tag, "notiz": notiz} if notiz or tag else None
+
+
+def _kauf_quelle(roh: Any) -> dict[str, str]:
+    r = roh if isinstance(roh, dict) else {}
+    return {"art": txt(r.get("art"), 20) or "hand", "key": txt(r.get("key"), 100), "gruppe": txt(r.get("gruppe"), 80),
+            "dok": txt(r.get("dok"), 40)}
+
+
 def leeres_geraet(zeit: str = "") -> dict[str, Any]:
-    return {"id": "", **dict.fromkeys(_TEXTE, ""), **dict.fromkeys(_DATEN), **dict.fromkeys(_URLS, ""), "ip": "",
-            "mac": "", "kaufpreis": None, "zustand": "betrieb", "notiz": "", "weitere": [], "dokumente": [],
+    return {"id": "", **dict.fromkeys(_TEXTE, ""), **dict.fromkeys(_DATEN), **dict.fromkeys(_URLS, ""),
+            "kaufpreis": None, "menge": 1, "garantie_monate": None, "garantie_art": "garantie", "fall": None,
+            "kauf_quelle": _kauf_quelle(None), "beleg_nicht": [], "beleg_gesucht": None, "zustand": "betrieb", "notiz": "", "weitere": [], "dokumente": [],
             "ha_id": "", "garantie_id": "", "doks": [], "quelle": "hand", "archiviert": None, "angelegt": zeit,
             "geaendert": zeit}
 
@@ -253,8 +340,13 @@ def geraet_sauber(roh: Any) -> dict[str, Any] | None:
     for k in _URLS:
         e[k] = url_sauber(roh.get(k))
     zustand, quelle = txt(roh.get("zustand"), 20), txt(roh.get("quelle"), 20)
+    g_art = txt(roh.get("garantie_art"), 20)
     e.update(
-        id=gid, ip=ip_sauber(roh.get("ip")), mac=mac_sauber(roh.get("mac")),
+        id=gid, menge=ganz_sauber(roh.get("menge"), 1, MAX_MENGE) or 1,
+        garantie_monate=ganz_sauber(roh.get("garantie_monate"), 1, MAX_MONATE),
+        garantie_art=g_art if g_art in GARANTIE_ARTEN else "garantie", fall=fall_sauber(roh.get("fall")),
+        kauf_quelle=_kauf_quelle(roh.get("kauf_quelle")), beleg_gesucht=txt(roh.get("beleg_gesucht"), 40) or None,
+        beleg_nicht=[n for n in (ganz_sauber(x, 1, 10**12) for x in roh.get("beleg_nicht") or []) if n][:50],
         kaufpreis=round(preis, 2) if preis is not None and preis >= 0 else None,
         zustand=zustand if zustand in ZUSTAENDE else "betrieb", notiz=mehrzeilig(roh.get("notiz"), MAX_NOTIZ),
         weitere=weitere_sauber(roh.get("weitere")), dokumente=doks[:MAX_DOKUMENTE], ha_id=txt(roh.get("ha_id"), 64),
@@ -279,6 +371,7 @@ def speicher_sauber(roh: Any) -> dict[str, Any]:
     if len(verworfen) > MAX_VERWORFEN:
         verworfen = dict(sorted(verworfen.items(), key=lambda kv: kv[1]["zeit"])[-MAX_VERWORFEN:])
     return {"version": SPEICHER_VERSION, "geraete": geraete, "verworfen": verworfen,
+            "garantie_uebernommen": txt(r.get("garantie_uebernommen"), 40),
             "einstellungen": einstellungen_sauber(r.get("einstellungen"))}
 
 
@@ -299,11 +392,26 @@ def _uebernehmen(e: dict[str, Any], d: dict[str, Any]) -> str:
             e[k] = url_sauber(d[k])
             if not e[k] and not leer(d[k]):
                 return f"{name}: bitte eine Adresse mit http:// oder https:// eintragen (ohne Benutzer und Passwort)."
-    for k, name, pruefen in (("ip", "IP-Adresse", ip_sauber), ("mac", "MAC-Adresse", mac_sauber)):
-        if k in d:
-            e[k] = pruefen(d[k])
-            if not e[k] and not leer(d[k]):
-                return f"{name}: „{txt(d[k], 60)}“ ist keine gültige Adresse."
+    if "menge" in d:
+        m = 1 if leer(d["menge"]) else ganz_sauber(d["menge"], 1, MAX_MENGE)
+        if m is None:
+            return f"Menge: bitte eine ganze Zahl von 1 bis {MAX_MENGE}."
+        e["menge"] = m
+    if "garantie_monate" in d:
+        m = None if leer(d["garantie_monate"]) else ganz_sauber(d["garantie_monate"], 1, MAX_MONATE)
+        if m is None and not leer(d["garantie_monate"]):
+            return f"Garantiedauer: bitte ganze Monate (1 bis {MAX_MONATE})."
+        e["garantie_monate"] = m
+    if "garantie_art" in d and not leer(d["garantie_art"]):
+        if txt(d["garantie_art"], 20) not in GARANTIE_ARTEN:
+            return "Unbekannte Art der Garantie."
+        e["garantie_art"] = txt(d["garantie_art"], 20)
+    if "fall_datum" in d or "fall_notiz" in d:
+        if not leer(d.get("fall_datum")) and datum_sauber(d["fall_datum"]) is None:
+            return "Garantiefall: bitte ein Datum eintragen."
+        alt = e.get("fall") or {}
+        e["fall"] = fall_sauber({"datum": d.get("fall_datum", alt.get("datum")),
+                                 "notiz": d.get("fall_notiz", alt.get("notiz"))})
     if "kaufpreis" in d:
         p = zahl_sauber(d["kaufpreis"])
         if (p is None and not leer(d["kaufpreis"])) or (p is not None and p < 0):
@@ -319,9 +427,14 @@ def _uebernehmen(e: dict[str, Any], d: dict[str, Any]) -> str:
         e["weitere"] = weitere_sauber(d["weitere"])
     if "ha_id" in d:
         e["ha_id"] = txt(d["ha_id"], 64)
-    if "garantie_id" in d:
-        e["garantie_id"] = txt(d["garantie_id"], 20)
-    return "" if e["name"] else "Bitte den Namen des Geräts eintragen."
+    if not e["name"]:
+        return "Bitte den Namen des Geräts eintragen."
+    if e["garantie_start"] and e["kaufdatum"] and e["garantie_start"] < e["kaufdatum"]:
+        return "Der Garantiestart liegt vor dem Kaufdatum."
+    beginn = e["garantie_start"] or e["kaufdatum"]
+    if e["garantie_bis"] and beginn and e["garantie_bis"] < beginn:
+        return "Das Garantieende liegt vor dem Beginn der Garantie."
+    return ""
 
 
 def geraet_setzen(sp: dict[str, Any], d: dict[str, Any], zeit: str, quelle: str = "hand") -> dict[str, Any]:
@@ -352,9 +465,8 @@ def geraet_aktion(sp: dict[str, Any], gid: str, aktion: str, zeit: str) -> dict[
         e["archiviert"] = None
         return {"ok": True, "id": gid, "text": f"„{e['name']}“ ist wieder in der Liste."}
     if aktion == "loeschen":  # als Vorschlag kommt es nicht von selbst wieder
-        for key in (f"ha:{e['ha_id']}" if e["ha_id"] else "", f"mac:{e['mac']}" if e["mac"] else ""):
-            if key:
-                sp["verworfen"][key] = {"zeit": zeit, "name": e["name"]}
+        if e["ha_id"]:
+            sp["verworfen"][f"ha:{e['ha_id']}"] = {"zeit": zeit, "name": e["name"]}
         del sp["geraete"][gid]
         return {"ok": True, "id": gid, "text": f"„{e['name']}“ gelöscht."}
     return {"ok": False, "fehler": f"Unbekannte Aktion „{aktion}“."}
@@ -392,7 +504,7 @@ def ergaenzen(e: dict[str, Any], werte: dict[str, Any]) -> list[str]:
     """Nur leere Felder füllen – was der Nutzer eingetragen hat, bleibt."""
     neu = []
     for k, w in werte.items():
-        if k in e and k not in ("id", "name", "weitere", "dokumente", "doks", "quelle") and leer(e[k]) and not leer(w):
+        if k in e and k not in ("id", "name", "weitere", "dokumente", "doks", "quelle", "fall", "kauf_quelle") and leer(e[k]) and not leer(w):
             probe = {**e, k: w}
             if not _uebernehmen(probe, {k: w}):
                 e[k] = probe[k]
@@ -438,6 +550,7 @@ _FELD = (
     ("ip", r"\bip\b|\bip-?adresse"),
     ("firmware", r"software|firmware"),
     ("garantie_bis", r"garantie\s*(bis|ende)|gewährleistung bis"),
+    ("garantie_monate", r"garantie(dauer|zeit)?$|gewährleistung(szeit)?$"),
     ("inbetrieb", r"inbetriebnahme|in betrieb seit|installiert am|installationsdatum"),
     ("kaufdatum", r"kaufdatum|rechnungsdatum|bestelldatum|lieferdatum"),
     ("kaufpreis", r"kaufpreis|gesamtbetrag|rechnungsbetrag|endbetrag|^preis$|^betrag"),
@@ -448,6 +561,19 @@ _FELD = (
     ("standort", r"standort|einbauort|aufstellort"),
     ("name", r"^gerät$|^produkt$|^artikel$|bezeichnung|^gegenstand$"),
 )
+
+
+def _erste_ip(wert: str) -> str:
+    """IP-Adresse aus dem Text eines Dokuments – „automatisch (DHCP)“ ist keine."""
+    m = re.search(r"\b\d{1,3}(?:\.\d{1,3}){3}\b", wert)
+    return m[0] if m else ""
+
+
+def monate_lesen(wert: str) -> int | None:
+    """„24 Monate“ → 24, „5 Jahre“ → 60."""
+    m = re.search(r"(\d+)\s*(jahr|monat)", wert, re.IGNORECASE)
+    n = int(m[1]) * (12 if m[2].lower() == "jahr" else 1) if m else 0
+    return n if 1 <= n <= MAX_MONATE else None
 
 
 def aus_dokument(d: dict[str, Any]) -> dict[str, Any]:
@@ -464,7 +590,7 @@ def aus_dokument(d: dict[str, Any]) -> dict[str, Any]:
         if not name or not wert:
             continue
         feld = next((f for f, muster in _FELD if re.search(muster, name, re.IGNORECASE)), "")
-        gueltig = {"mac": mac_sauber, "ip": ip_sauber, "kaufpreis": zahl_sauber}.get(
+        gueltig = {"mac": mac_sauber, "ip": _erste_ip, "kaufpreis": zahl_sauber, "garantie_monate": monate_lesen}.get(
             feld, datum_sauber if feld in _DATEN else txt)
         if feld and feld not in w and gueltig(wert) not in (None, ""):
             w[feld] = gueltig(wert)
@@ -519,37 +645,34 @@ def dokument_uebernehmen(sp: dict[str, Any], d: dict[str, Any], zeit: str) -> di
 
 def vorschlaege_bilden(sp: dict[str, Any], ha: list[dict[str, Any]], netz: dict[str, dict[str, Any]]
                        ) -> list[dict[str, Any]]:
-    """Geräte aus Home Assistant und der FRITZ!Box, die noch nicht in der Liste stehen. Dasselbe Gerät aus beiden
-    Quellen (gleiche MAC-Adresse) gibt einen Vorschlag."""
-    alle = list(sp["geraete"].values())
-    ha_ids, macs = {e["ha_id"] for e in alle if e["ha_id"]}, {e["mac"] for e in alle if e["mac"]}
+    """Geräte aus Home Assistant, die noch nicht in der Liste stehen. Die FRITZ!Box (``netz``) liefert nur die
+    IP-Adresse dazu – aus ihr allein entsteht kein Gerät."""
+    if not sp["einstellungen"]["aus_ha"]:
+        return []
+    alle = [e for e in sp["geraete"].values()]
+    ha_ids = {e["ha_id"] for e in alle if e["ha_id"]}
     nach_sn = {nummer(e["seriennummer"]): e["id"] for e in alle if len(nummer(e["seriennummer"])) >= 5}
+    frei = [(woerter(e["name"], e["hersteller"], e["modell"]), e["id"]) for e in alle if not e["ha_id"]]
     aus: list[dict[str, Any]] = []
-    in_ha: set[str] = set()
-    if sp["einstellungen"]["aus_ha"]:
-        for g in ha:
-            in_ha.update(g.get("macs") or [])
-            key = f"ha:{g['ha_id']}"
-            mac = next(iter(g.get("macs") or []), "")
-            if g["ha_id"] in ha_ids or key in sp["verworfen"] or macs & set(g.get("macs") or []):
-                continue
-            n = next((netz[m] for m in g.get("macs") or [] if m in netz), {})
-            w = {k: g.get(k) or "" for k in ("name", "hersteller", "modell", "artikelnummer", "seriennummer",
-                                             "standort", "firmware", "web_url", "ha_id")}
-            w.update(mac=mac, ip=n.get("ip") or "", netzname=n.get("name") or "",
-                     bereich=bereich_raten(w["name"], w["hersteller"], w["modell"], g.get("integration")))
-            aus.append({"key": key, "quelle": "ha", "integration": g.get("integration") or "", "werte": w,
-                        "gleich": nach_sn.get(nummer(w["seriennummer"]), "") if w["seriennummer"] else ""})
-    if sp["einstellungen"]["aus_fritz"]:
-        for mac, n in netz.items():
-            key = f"mac:{mac}"
-            if mac in macs or mac in in_ha or key in sp["verworfen"]:
-                continue
-            name = n.get("name") or mac
-            aus.append({"key": key, "quelle": "fritz", "integration": "", "wechselnd": mac_wechselnd(mac), "gleich": "",
-                        "werte": {"name": name, "mac": mac, "ip": n.get("ip") or "", "netzname": n.get("name") or "",
-                                  "bereich": bereich_raten(name)}})
-    aus.sort(key=lambda v: (v["quelle"] != "ha", bool(v.get("wechselnd")), v["werte"]["name"].casefold()))
+    for g in ha:
+        key = f"ha:{g['ha_id']}"
+        if g["ha_id"] in ha_ids or key in sp["verworfen"]:
+            continue
+        w = {k: g.get(k) or "" for k in ("name", "hersteller", "modell", "artikelnummer", "seriennummer", "standort",
+                                         "firmware", "web_url", "ha_id")}
+        macs = g.get("macs") or []
+        n = next((netz[m] for m in macs if m in netz), {})
+        w.update(mac=macs[0] if macs else "", ip=n.get("ip") or ip_aus_url(w["web_url"]), netzname=n.get("name") or "",
+                 bereich=bereich_raten(w["name"], w["hersteller"], w["modell"], g.get("integration")))
+        gleich = nach_sn.get(nummer(w["seriennummer"]), "") if w["seriennummer"] else ""
+        sicher = bool(gleich)
+        if not gleich:  # sonst ähnlicher Name: nur vorauswählen, der Nutzer entscheidet
+            eigene = woerter(w["name"], w["hersteller"], w["modell"])
+            beste = max(((_aehnlich(eigene, x), i) for x, i in frei), default=(0.0, ""))
+            gleich = beste[1] if beste[0] >= 0.5 else ""
+        aus.append({"key": key, "quelle": "ha", "integration": g.get("integration") or "", "werte": w,
+                    "gleich": gleich, "sicher": sicher})
+    aus.sort(key=lambda v: (not v["gleich"], v["werte"]["name"].casefold()))
     return aus
 
 
@@ -577,9 +700,7 @@ def vorschlag_entscheiden(sp: dict[str, Any], vorschlaege: list[dict[str, Any]],
             return {"ok": False, "fehler": "Das Gerät gibt es nicht mehr."}
         w = gefunden[0]["werte"]
         ergaenzen(e, w)
-        for k in ("ha_id", "mac"):  # die Verknüpfung selbst gilt immer, sonst käme der Vorschlag wieder
-            if w.get(k):
-                e[k] = w[k]
+        e["ha_id"] = w.get("ha_id") or e["ha_id"]  # die Verknüpfung gilt immer, sonst käme der Vorschlag wieder
         e["geaendert"] = zeit
         return {"ok": True, "id": zu, "text": f"Mit „{e['name']}“ verknüpft."}
     ids = []
@@ -592,7 +713,7 @@ def vorschlag_entscheiden(sp: dict[str, Any], vorschlaege: list[dict[str, Any]],
             "text": "Übernommen." if len(ids) == 1 else f"{len(ids)} Geräte übernommen."}
 
 
-# ---------------------------------------------------------------- Kaufdaten aus der Garantieablaufliste
+# ---------------------------------------------------------------- Ähnliche Namen
 
 _FUELL = {"und", "mit", "der", "die", "das", "für", "von", "set", "neu", "schwarz", "weiß", "watt", "zoll", "inkl"}
 
@@ -602,66 +723,121 @@ def woerter(*teile: Any) -> set[str]:
     return {w for w in re.findall(r"[a-zäöüß0-9]+", text) if (len(w) > 2 or w.isdigit()) and w not in _FUELL}
 
 
-def garantie_passend(e: dict[str, Any], garantien: list[dict[str, Any]]) -> list[dict[str, Any]]:
-    """Einträge der Garantieablaufliste, die zu dem Gerät passen könnten – gleiche Seriennummer zuerst (``sicher``),
-    sonst mindestens zwei gemeinsame Wörter und davon die Hälfte."""
-    sn = nummer(e["seriennummer"])
-    eigene = woerter(e["name"], e["hersteller"], e["modell"])
-    aus = []
-    for g in garantien:
-        if len(sn) >= 5 and nummer(g.get("seriennummer")) == sn:
-            aus.append((2.0, g, True))
-            continue
-        gw = woerter(g.get("artikel"))
-        beide = eigene & gw
-        if len(beide) >= 2 and len(beide) / min(len(eigene), len(gw)) >= 0.5:
-            aus.append((len(beide) / min(len(eigene), len(gw)), g, False))
-    aus.sort(key=lambda x: -x[0])
-    return [{"id": g["id"], "artikel": txt(g.get("artikel")), "kaufdatum": g.get("kaufdatum"),
-             "kaufpreis": g.get("kaufpreis"), "haendler": txt(g.get("haendler"), 100), "sicher": s}
-            for _, g, s in aus[:4]]
+def _aehnlich(a: set[str], b: set[str]) -> float:
+    beide = a & b
+    return len(beide) / min(len(a), len(b)) if len(beide) >= 2 else 0.0
 
 
-def auswerten(sp: dict[str, Any], ha: list[dict[str, Any]], netz: dict[str, dict[str, Any]],
-              garantien: list[dict[str, Any]], heute: date) -> dict[str, Any]:
+# ---------------------------------------------------------------- Garantie (führend hier, die Garantieablaufliste
+# entsteht nur daraus)
+
+def garantie(e: dict[str, Any], heute: date) -> dict[str, Any]:
+    """Beginn, Ende, Dauer und Stand der Garantie eines Geräts."""
+    beginn = zu_datum(e["garantie_start"] or e["kaufdatum"])
+    ende = zu_datum(e["garantie_bis"])
+    if ende is None and beginn and e["garantie_monate"]:
+        ende = monate_plus(beginn, e["garantie_monate"])
+    rest = (ende - heute).days if ende else None
+    stand = "offen" if rest is None else "abgelaufen" if rest < 0 else "bald" if rest <= BALD_TAGE else "aktiv"
+    monate = monate_zwischen(beginn, ende) if beginn and ende else None
+    return {"beginn": beginn.isoformat() if beginn else None, "ende": ende.isoformat() if ende else None,
+            "stand": stand, "dauer_text": dauer_text(monate), "rest_text": rest_text(heute, ende),
+            "art_text": GARANTIE_ARTEN[e["garantie_art"]], "in_liste": in_garantieliste(e)}
+
+
+def in_garantieliste(e: dict[str, Any]) -> bool:
+    """In die Garantieablaufliste kommt jedes Gerät mit Kaufdatum oder Angaben zur Garantie."""
+    return bool(e["kaufdatum"] or e["garantie_start"] or e["garantie_bis"] or e["garantie_monate"] or e["fall"]
+                or e["garantie_id"])
+
+
+def garantie_id(e: dict[str, Any]) -> str:
+    """Kennung in der Garantieablaufliste: v1234abcd → g1234abcd (Links von früher bleiben so gültig)."""
+    return e["garantie_id"] or f"g{e['id'][1:]}"
+
+
+# Feld dort → Feld hier
+_ZU_GERAET = {"artikel": "name", "menge": "menge", "kaufpreis": "kaufpreis", "kaufdatum": "kaufdatum",
+              "haendler": "haendler", "start": "garantie_start", "dauer_monate": "garantie_monate",
+              "ende_hand": "garantie_bis", "art": "garantie_art", "person": "person", "seriennummer": "seriennummer",
+              "bestellnummer": "bestellnummer", "notiz": "notiz", "fall": "fall", "quelle": "kauf_quelle",
+              "beleg_nicht": "beleg_nicht", "beleg_gesucht": "beleg_gesucht", "archiviert": "archiviert"}
+
+
+def garantie_daten(sp: dict[str, Any]) -> list[dict[str, Any]]:
+    """Alle Geräte mit Garantie im Aufbau der Garantieablaufliste."""
+    return [{"id": garantie_id(e), "geraet": e["id"], **{k: e[v] for k, v in _ZU_GERAET.items()},
+             "belege": [{k: d[k] for k in ("paperless_id", "titel", "datum", "typ", "korrespondent", "von", "zeit")}
+                        for d in e["dokumente"] if d["art"] in GARANTIE_DOKUMENTE],
+             "angelegt": e["angelegt"], "geaendert": e["geaendert"]}
+            for e in sp["geraete"].values() if in_garantieliste(e)]
+
+
+def garantie_speichern(sp: dict[str, Any], d: dict[str, Any], zeit: str) -> dict[str, Any]:
+    """Änderungen aus der Garantieablaufliste (übernommener Kauf, gefundener Beleg, Garantiefall …) ans Gerät. Mit
+    ``erstmals`` kommen einmalig alle bisherigen Einträge: gleiche Seriennummer oder Verknüpfung ergänzt ein
+    vorhandenes Gerät, sonst entsteht eins."""
+    erstmals = bool(d.get("erstmals"))
+    if erstmals and sp["garantie_uebernommen"]:
+        return {"ok": True, "anzahl": 0, "text": "Schon übernommen."}
+    if not erstmals and not sp["garantie_uebernommen"]:
+        return {"ok": False, "fehler": "Die Garantieliste ist noch nicht übernommen."}
+    nach_gid = {garantie_id(e): e for e in sp["geraete"].values()}
+    neu: dict[str, dict[str, Any]] = {}
+    for x in d.get("eintraege") if isinstance(d.get("eintraege"), list) else []:
+        gid = txt(x.get("id"), 20) if isinstance(x, dict) else ""
+        if not re.fullmatch(r"g[0-9a-z]{2,19}", gid) or not txt(x.get("artikel")):
+            return {"ok": False, "fehler": "Ein Eintrag der Garantieliste ist nicht lesbar – nichts geändert."}
+        alt = nach_gid.get(gid)
+        sn = nummer(x.get("seriennummer"))
+        if alt is None and erstmals and len(sn) >= 5:
+            alt = next((e for e in sp["geraete"].values() if nummer(e["seriennummer"]) == sn), None)
+        werte = {v: x.get(k) for k, v in _ZU_GERAET.items() if k in x}
+        e = dict(alt) if alt else {**leeres_geraet(txt(x.get("angelegt"), 40) or zeit), "id": f"v{gid[1:]}",
+                                   "quelle": "garantie"}
+        if alt and erstmals:  # was am Gerät schon steht, bleibt
+            werte = {k: w for k, w in werte.items() if k != "name" and leer(e.get(k)) or k in (
+                "kauf_quelle", "beleg_nicht", "beleg_gesucht", "menge", "garantie_art")}
+            e["garantie_id"] = gid
+        e.update(werte)
+        if not e.get("bereich"):
+            e["bereich"] = bereich_raten(e["name"], e["hersteller"], e["modell"])
+        if "belege" in x:
+            belege = [{**b, "art": "rechnung"} for b in x["belege"] or [] if isinstance(b, dict)]
+            ids = {b.get("paperless_id") for b in belege}
+            arten = {y["paperless_id"]: y["art"] for y in e["dokumente"]}
+            belege = [{**b, "art": arten.get(b.get("paperless_id"), "rechnung")} for b in belege]
+            rest = [y for y in e["dokumente"] if y["paperless_id"] not in ids
+                    and (erstmals or y["art"] not in GARANTIE_DOKUMENTE)]
+            e["dokumente"] = [*belege, *rest]
+        e["geaendert"] = txt(x.get("geaendert"), 40) or zeit
+        sauber = geraet_sauber(e)
+        if sauber is None:
+            return {"ok": False, "fehler": "Ein Eintrag der Garantieliste ist nicht lesbar – nichts geändert."}
+        neu[sauber["id"]] = sauber
+    if len({**sp["geraete"], **neu}) > MAX_EINTRAEGE:
+        return {"ok": False, "fehler": "Zu viele Geräte."}
+    sp["geraete"].update(neu)
+    if erstmals:
+        sp["garantie_uebernommen"] = zeit
+        if d.get("nur_admins"):
+            sp["einstellungen"]["nur_admins"] = True
+    return {"ok": True, "anzahl": len(neu), "text": f"{len(neu)} übernommen."}
+
+
+def auswerten(sp: dict[str, Any], ha: list[dict[str, Any]], netz: dict[str, dict[str, Any]], heute: date
+              ) -> dict[str, Any]:
     nach_ha = {g["ha_id"]: g for g in ha}
-    nach_garantie = {g["id"]: g for g in garantien if g.get("id")}
     liste = []
     for e in sp["geraete"].values():
         x = {**e, "zustand_text": "ausgemustert" if e["archiviert"] else ZUSTAENDE[e["zustand"]],
-             "quelle_text": QUELLEN[e["quelle"]], "garantie": None, "garantie_moeglich": []}
-        g = nach_garantie.get(e["garantie_id"])
-        if g is None and garantien:
-            moeglich = garantie_passend(e, garantien)
-            sicher = [m for m in moeglich if m["sicher"]]
-            if len(sicher) == 1:
-                g = nach_garantie[sicher[0]["id"]]
-            elif not e["archiviert"]:
-                x["garantie_moeglich"] = moeglich
-        if g:
-            x["garantie"] = {"id": g["id"], "artikel": txt(g.get("artikel")), "hand": bool(e["garantie_id"])}
-        # Eigene Angaben gehen vor, sonst gilt die Garantieablaufliste
-        kauf = {}
-        for k, gk in (("kaufpreis", "kaufpreis"), ("kaufdatum", "kaufdatum"), ("haendler", "haendler"),
-                      ("garantie_bis", "ende"), ("bestellnummer", "bestellnummer")):
-            eigen = e[k]
-            kauf[k] = eigen if not leer(eigen) else ((g or {}).get(gk) or None)
-            if g and leer(eigen) and kauf[k] is not None:
-                kauf.setdefault("von_garantie", []).append(k)
-        # Preis je Stück, wenn der Kauf mehrere umfasst
-        menge = ganz_sauber((g or {}).get("menge"), 1, 999) or 1
-        if menge > 1 and kauf["kaufpreis"] is not None and "kaufpreis" in kauf.get("von_garantie", []):
-            kauf["kaufpreis"] = round(float(kauf["kaufpreis"]) / menge, 2)
-        kauf["garantie_laeuft"] = bool(kauf["garantie_bis"] and kauf["garantie_bis"] >= heute.isoformat())
-        x["kauf"] = kauf
-        h = nach_ha.get(e["ha_id"])
-        n = netz.get(e["mac"]) or next((netz[m] for m in (h or {}).get("macs") or [] if m in netz), None)
-        x["live"] = {"ha": bool(h), "firmware": (h or {}).get("firmware") or "", "ip": (n or {}).get("ip") or "",
-                     "netzname": (n or {}).get("name") or "", "online": (n or {}).get("online")}
-        rechnung = any(d["art"] == "rechnung" for d in e["dokumente"])
-        handbuch = bool(e["handbuch_url"]) or any(d["art"] == "handbuch" for d in e["dokumente"])
-        x["fehlt"] = [t for t, da in (("Seriennummer", e["seriennummer"]), ("Kaufdatum", kauf["kaufdatum"]),
-                                      ("Rechnung", rechnung or (g or {}).get("belege")), ("Handbuch", handbuch)) if not da]
+             "quelle_text": QUELLEN[e["quelle"]], "garantie": garantie(e, heute), "in_ha": e["ha_id"] in nach_ha,
+             "gid": garantie_id(e)}
+        x["firmware_ha"] = (nach_ha.get(e["ha_id"]) or {}).get("firmware") or ""
+        arten = {d["art"] for d in e["dokumente"]}
+        x["fehlt"] = [t for t, da in (
+            ("Seriennummer", e["seriennummer"]), ("Kaufdatum", e["kaufdatum"]), ("Rechnung", "rechnung" in arten),
+            ("Garantie", x["garantie"]["ende"]), ("Handbuch", e["handbuch_url"] or "handbuch" in arten)) if not da]
         liste.append(x)
     liste.sort(key=lambda x: (bool(x["archiviert"]), (x["bereich"] or "zzz").casefold(), x["name"].casefold()))
     aktiv = [x for x in liste if not x["archiviert"]]
@@ -674,26 +850,12 @@ def auswerten(sp: dict[str, Any], ha: list[dict[str, Any]], netz: dict[str, dict
             "standort")}, key=str.casefold),
         "zaehler": {
             "geraete": len(aktiv), "archiv": len(liste) - len(aktiv), "vorschlaege": len(vorschlaege),
-            "garantie": sum(1 for x in aktiv if x["kauf"]["garantie_laeuft"]),
+            "garantie": sum(1 for x in aktiv if x["garantie"]["stand"] in ("aktiv", "bald")),
+            "bald": sum(1 for x in aktiv if x["garantie"]["stand"] == "bald"),
             "unvollstaendig": sum(1 for x in aktiv if x["fehlt"]),
             "defekt": sum(1 for x in aktiv if x["zustand"] in ("defekt", "reparatur")),
-            "wert": round(sum(float(x["kauf"]["kaufpreis"] or 0) for x in aktiv), 2)},
+            "wert": round(sum(x["kaufpreis"] or 0 for x in aktiv), 2)},
     }
-
-
-def ohne_garantie(erg: dict[str, Any]) -> dict[str, Any]:
-    """Für Benutzer, die die Garantieablaufliste nicht sehen dürfen: ohne alles, was von dort kommt."""
-    aus = {**erg, "geraete": [], "zaehler": dict(erg.get("zaehler") or {})}
-    for x in erg.get("geraete") or []:
-        von = x["kauf"].get("von_garantie") or []
-        kauf = {k: (None if k in von else v) for k, v in x["kauf"].items() if k != "von_garantie"}
-        if "garantie_bis" in von:
-            kauf["garantie_laeuft"] = False
-        aus["geraete"].append({**x, "garantie": None, "garantie_moeglich": [], "kauf": kauf})
-    aktiv = [x for x in aus["geraete"] if not x["archiviert"]]
-    aus["zaehler"]["wert"] = round(sum(float(x["kauf"]["kaufpreis"] or 0) for x in aktiv), 2)
-    aus["zaehler"]["garantie"] = sum(1 for x in aktiv if x["kauf"]["garantie_laeuft"])
-    return aus
 
 
 # ---------------------------------------------------------------- peBs-Verbund und Diagnose
@@ -725,6 +887,8 @@ def verbund_suchen(liste: list[dict[str, Any]], bezuege: Any, karte: str) -> lis
 def diagnose(sp: dict[str, Any], erg: dict[str, Any]) -> dict[str, Any]:
     """Nur Anzahlen."""
     v = erg.get("vorschlaege") or []
-    return {"zaehler": erg.get("zaehler") or {}, "verworfen": len(sp["verworfen"]),
-            "vorschlaege": {q: sum(1 for x in v if x["quelle"] == q) for q in ("ha", "fritz")},
-            "mit_kauf": sum(1 for x in erg.get("geraete") or [] if x["garantie"])}
+    return {"zaehler": erg.get("zaehler") or {}, "verworfen": len(sp["verworfen"]), "vorschlaege": len(v),
+            "in_garantieliste": sum(1 for e in sp["geraete"].values() if in_garantieliste(e)),
+            "garantie_uebernommen": sp["garantie_uebernommen"],
+            "je_bereich": {b: sum(1 for x in erg.get("geraete") or [] if x["bereich"] == b)
+                           for b in sorted({x["bereich"] for x in erg.get("geraete") or []})}}

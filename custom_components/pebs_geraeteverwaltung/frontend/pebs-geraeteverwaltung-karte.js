@@ -7,12 +7,13 @@
  * Alle Daten kommen von der Integration „peBs Geräteverwaltung“ (Dienst pebs_geraeteverwaltung.daten): je Gerät
  * Hersteller, Modell, Nummern, Verwendungsbereich, Kaufdaten, Handbuch, Netzwerk und Dokumente aus Paperless. Dokumente
  * zeigt die Karte selbst über Home Assistant (/api/pebs_geraeteverwaltung/dokument/<Kennung>, PDF mit pdf.js).
- * Sprung hierher: ?pebs_geraet=<Kennung>, mit &pebs_geraet_form=1 gleich zum Bearbeiten.
+ * Sprung hierher: ?pebs_geraet=<Kennung>, mit &pebs_geraet_form=1 gleich zum Bearbeiten;
+ * ?pebs_geraet=neu öffnet das leere Formular.
  * Quelle: peBs (MIT-Lizenz)
  */
 (() => {
   const TAG = "pebs-geraeteverwaltung-karte";
-  const VERSION = "1.0.0";
+  const VERSION = "2.0.0";
   if (customElements.get(TAG)) return;
   const DOMAIN = "pebs_geraeteverwaltung";
   const HERKUNFT = "peBs Geräteverwaltung";
@@ -62,9 +63,10 @@
   const FORM = [
     ["Gerät", "mdi:devices", [["name", "Name *", `maxlength="160" placeholder="z. B. Wechselrichter"`], ["bereich", "Verwendungsbereich", "", "bereiche"], ["standort", "Standort", "", "standorte"],
       ["hersteller", "Hersteller", "", "hersteller"], ["modell", "Modell"], ["seriennummer", "Seriennummer"], ["artikelnummer", "Artikelnummer"], ["person", "Für (leer = Familie)", "", "personen"], ["inbetrieb", "In Betrieb seit", `type="date"`]]],
-    ["Kauf", "mdi:cart-outline", [["kaufpreis", "Kaufpreis (€)", `inputmode="decimal"`], ["kaufdatum", "Kaufdatum", `type="date"`], ["haendler", "Lieferant / Händler", "", "haendler"], ["bestellnummer", "Bestellnummer"], ["garantie_bis", "Garantie bis", `type="date"`]]],
+    ["Kauf", "mdi:cart-outline", [["kaufpreis", "Kaufpreis (€)", `inputmode="decimal" placeholder="z. B. 129,99"`], ["kaufdatum", "Kaufdatum", `type="date"`], ["haendler", "Lieferant / Händler", "", "haendler"], ["bestellnummer", "Bestellnummer"], ["menge", "Menge", `inputmode="numeric" placeholder="1"`]]],
+    ["Garantie", "mdi:shield-check-outline", [["garantie_monate", "Garantiedauer (Monate)", `inputmode="numeric" placeholder="z. B. 24"`], ["garantie_bis", "Garantieende (leer = berechnet)", `type="date"`], ["garantie_start", "Garantiestart (leer = Kaufdatum)", `type="date"`], ["fall_datum", "Garantiefall am", `type="date"`], ["fall_notiz", "Garantiefall – was wurde gemeldet?", `maxlength="600"`]]],
     ["Links", "mdi:link-variant", [["handbuch_url", "Link zum Handbuch", `type="url" inputmode="url" placeholder="https://…"`], ["web_url", "Bedienoberfläche im Browser", `type="url" inputmode="url" placeholder="http://…"`]]],
-    ["Netzwerk", "mdi:lan", [["ip", "IP-Adresse"], ["mac", "MAC-Adresse"], ["netzname", "Netzwerkname"], ["firmware", "Softwareversion"]]],
+    ["Netzwerk", "mdi:lan", [["ip", "IP-Adresse", "", "netz"], ["mac", "MAC-Adresse"], ["netzname", "Netzwerkname"], ["firmware", "Softwareversion"]]],
   ];
 
   const STIL = `
@@ -2694,14 +2696,13 @@
       PebsAktualisieren.anbinden(this.shadowRoot);
       this._reiter = "geraete"; // geraete | vorschlaege | archiv
       this._suche = "";
-      this._nur = ""; // "" | garantie | unvollstaendig | defekt
+      this._nur = ""; // "" | garantie | bald | unvollstaendig | defekt
       this._offen = new Set();
       this._zu = new Set(); // zugeklappte Bereiche
       this._form = null; // { id, werte, weitere }
       this._suchen = new Map(); // Dokumentsuche je Gerät
       this._ansichten = new Map(); // offene Dokumente: <id>:<pid>
       this._frage = null;
-      this._vQuelle = "ha";
       this._vMehr = 30;
       this.shadowRoot.addEventListener("click", (e) => this._klick(e));
       this.shadowRoot.addEventListener("change", (e) => this._aenderung(e));
@@ -2825,6 +2826,14 @@
       const wert = (p.get(PARAM) || "").trim().slice(0, 24);
       const schluessel = wert ? location.pathname + location.search : "";
       if (!schluessel || schluessel === this._sprungZuletzt || !this._d) return;
+      if (wert === "neu") {
+        this._sprungZuletzt = schluessel;
+        this._form = this._formVon(null);
+        this._scrollZu = "form";
+        this._scrollOben = true;
+        if (zeichnen) this._darstellen();
+        return;
+      }
       const x = this._geraet(wert);
       if (!x) return;
       this._sprungZuletzt = schluessel;
@@ -2851,7 +2860,12 @@
 
     _aenderung(e) {
       const el = e.target;
-      if (this._form && el.dataset.f) { this._form.werte[el.dataset.f] = el.value; return; }
+      if (this._form && el.dataset.f) {
+        this._form.werte[el.dataset.f] = el.value;
+        const b = this.shadowRoot.querySelector("[data-berechnet]");
+        if (b) b.textContent = this._endeText(this._form.werte);
+        return;
+      }
       if (this._form && el.dataset.w) {
         const [i, k] = el.dataset.w.split("|");
         this._form.weitere[Number(i)][k] = el.value;
@@ -2872,7 +2886,7 @@
     }
 
     // ------------------------------------------------------------------ Daten
-    _geraet(id) { return (this._d?.geraete || []).find((x) => x.id === id) || null; }
+    _geraet(id) { return (this._d?.geraete || []).find((x) => x.id === id || x.gid === id) || null; }
 
     _passt(texte) {
       const woerter = this._suche.toLowerCase().split(/\s+/).filter(Boolean);
@@ -2882,8 +2896,8 @@
 
     _liste(archiv) {
       return (this._d.geraete || []).filter((x) => !!x.archiviert === archiv)
-        .filter((x) => !this._nur || archiv || (this._nur === "garantie" ? x.kauf.garantie_laeuft : this._nur === "defekt" ? x.zustand === "defekt" || x.zustand === "reparatur" : x.fehlt.length))
-        .filter((x) => this._passt([x.name, x.hersteller, x.modell, x.artikelnummer, x.seriennummer, x.bereich, x.standort, x.kauf.haendler, x.ip, x.live.ip, x.mac, x.netzname, x.notiz, x.person, ...x.weitere.map((w) => `${w.name} ${w.wert}`), ...x.dokumente.map((d) => d.titel)]));
+        .filter((x) => !this._nur || archiv || (this._nur === "garantie" ? ["aktiv", "bald"].includes(x.garantie.stand) : this._nur === "bald" ? x.garantie.stand === "bald" : this._nur === "defekt" ? x.zustand === "defekt" || x.zustand === "reparatur" : x.fehlt.length))
+        .filter((x) => this._passt([x.name, x.hersteller, x.modell, x.artikelnummer, x.seriennummer, x.bereich, x.standort, x.haendler, x.bestellnummer, x.ip, x.mac, x.netzname, x.notiz, x.person, ...x.weitere.map((w) => `${w.name} ${w.wert}`), ...x.dokumente.map((d) => d.titel)]));
     }
 
     // ------------------------------------------------------------------ Darstellen
@@ -2903,7 +2917,7 @@
       root.innerHTML = `<style>${STIL}</style><ha-card>
         <div class="kopf"><ha-icon icon="mdi:devices"></ha-icon><div class="t">${esc(this._c.titel)}<div class="stand">${esc([`${this._d.zaehler.geraete || 0} Geräte`, st.zeit ? `Stand ${zeit(st.zeit)}` : "wird nach dem Start gelesen"].join(" · "))}</div></div>
           <button class="rund ${this._form && !this._form.id ? "an" : ""}" data-aktion="neu" title="Neues Gerät" aria-label="Neues Gerät"><ha-icon icon="mdi:plus"></ha-icon></button>
-          <button class="rund" data-aktion="aktualisieren" data-pebs-ak="" data-pebs-ak-text="Wird gelesen …|Gelesen|Nicht gelesen" title="Home Assistant, FRITZ!Box und Garantieliste neu lesen" aria-label="Aktualisieren"><ha-icon icon="mdi:refresh"></ha-icon></button>
+          <button class="rund" data-aktion="aktualisieren" data-pebs-ak="" data-pebs-ak-text="Wird gelesen …|Gelesen|Nicht gelesen" title="Neu laden" aria-label="Aktualisieren"><ha-icon icon="mdi:refresh"></ha-icon></button>
           ${this._d.admin ? `<button class="rund ${this._einst ? "an" : ""}" data-aktion="einst" title="Einstellungen" aria-label="Einstellungen"><ha-icon icon="mdi:cog-outline"></ha-icon></button>` : ""}
         </div>
         <div class="meldung" style="display:none"></div><div class="inhalt">${inhalt}</div><div class="tip"></div></ha-card>`;
@@ -2931,7 +2945,7 @@
       for (const f of this._d.stand?.fehler || []) teile.push(`<div class="hinweis fehler"><ha-icon icon="mdi:alert-outline"></ha-icon><div>${esc(f)}</div></div>`);
       if (this._form && !this._form.id) teile.push(this._formHtml());
       const kpi = (key, name, wert, klasse = "") => `<button class="kpi ${klasse}" data-aktion="nur|${key}" style="border:${this._nur === key && key ? "2px solid var(--primary-color)" : "2px solid transparent"};font:inherit;color:inherit;text-align:left;cursor:pointer"><div class="l">${name}</div><div class="w">${wert}</div></button>`;
-      teile.push(`<div class="kpis">${kpi("", "Geräte", z.geraete || 0)}${kpi("garantie", "Garantie läuft", z.garantie || 0, "gruen")}${kpi("unvollstaendig", "Angaben fehlen", z.unvollstaendig || 0, z.unvollstaendig ? "orange" : "")}${z.defekt ? kpi("defekt", "Defekt / Reparatur", z.defekt, "orange") : ""}<div class="kpi" style="border:2px solid transparent"><div class="l">Kaufwert</div><div class="w">${esc(eur(z.wert || 0, 0))}</div></div></div>`);
+      teile.push(`<div class="kpis">${kpi("", "Geräte", z.geraete || 0)}${kpi("garantie", "Garantie läuft", z.garantie || 0, "gruen")}${z.bald ? kpi("bald", "Garantie läuft bald ab", z.bald, "orange") : ""}${kpi("unvollstaendig", "Angaben fehlen", z.unvollstaendig || 0, z.unvollstaendig ? "orange" : "")}${z.defekt ? kpi("defekt", "Defekt / Reparatur", z.defekt, "orange") : ""}<div class="kpi" style="border:2px solid transparent"><div class="l">Kaufwert</div><div class="w">${esc(eur(z.wert || 0, 0))}</div></div></div>`);
       const reiter = [["geraete", "Geräte", z.geraete || 0], ...(this._d.admin ? [["vorschlaege", "Vorschläge", z.vorschlaege || 0]] : []), ["archiv", "Ausgemustert", z.archiv || 0]];
       teile.push(`<div class="leiste"><div class="chips">${reiter.map(([k, n, a]) => `<button class="${this._reiter === k ? "an" : ""}" data-aktion="reiter|${k}">${n} <span class="zahl">${a}</span></button>`).join("")}</div>
         <div class="such"><input type="search" data-suche data-fokus="suche" value="${esc(this._suche)}" placeholder="Suchen: Name, Hersteller, Seriennummer, IP …" aria-label="Suchen"></div></div>`);
@@ -2957,16 +2971,15 @@
     _geraetHtml(x) {
       const auf = this._offen.has(x.id);
       const hm = [x.hersteller, x.modell].filter(Boolean).join(" ");
-      const ip = x.live.ip || x.ip;
-      const unter = [hm && !x.name.toLowerCase().includes(hm.toLowerCase()) ? hm : "", x.standort, x.seriennummer ? `SN ${x.seriennummer}` : "", ip].filter(Boolean).join(" · ");
-      const g = x.kauf.garantie_bis;
+      const unter = [hm && !x.name.toLowerCase().includes(hm.toLowerCase()) ? hm : "", x.standort, x.haendler, x.seriennummer ? `SN ${x.seriennummer}` : "", x.ip].filter(Boolean).join(" · ");
+      const g = x.garantie;
       const marken = [x.archiviert ? `<span class="marke">ausgemustert</span>` : x.zustand !== "betrieb" ? `<span class="marke ${x.zustand === "reserve" ? "blau" : "rot"}">${esc(x.zustand_text)}</span>` : "",
-        x.kauf.garantie_laeuft ? `<span class="marke gruen">Garantie bis ${esc(datum(g))}</span>` : "",
-        x.garantie_moeglich.length ? `<span class="marke orange">Kauf gefunden?</span>` : ""].join(" ");
+        ["aktiv", "bald"].includes(g.stand) ? `<span class="marke ${g.stand === "bald" ? "orange" : "gruen"}">Garantie bis ${esc(datum(g.ende))}</span>` : g.stand === "abgelaufen" ? `<span class="marke">Garantie abgelaufen</span>` : "",
+        x.fall ? `<span class="marke blau">Garantiefall</span>` : ""].join(" ");
       return `<div class="eintrag ${auf ? "auf" : ""} ${x.zustand === "defekt" ? "s-defekt" : ""}" data-anker="e:${esc(x.id)}" data-id="${esc(x.id)}">
         <div class="zeile" data-aktion="auf|${esc(x.id)}"><ha-icon class="st" icon="${iconVon(x.bereich)}" style="color:var(--primary-color)"></ha-icon>
           <div class="mitte"><div class="titel">${esc(x.name)}</div>${unter ? `<div class="unter">${esc(unter)}</div>` : ""}<div>${marken}</div></div>
-          <div class="rechts"><span class="preis">${ok(x.kauf.kaufpreis) ? esc(eur(x.kauf.kaufpreis)) : ""}</span><ha-icon class="pfeil" icon="mdi:chevron-${auf ? "up" : "down"}"></ha-icon></div></div>
+          <div class="rechts"><span class="preis">${ok(x.kaufpreis) ? esc(eur(x.kaufpreis)) : ""}</span><ha-icon class="pfeil" icon="mdi:chevron-${auf ? "up" : "down"}"></ha-icon></div></div>
         ${auf ? this._detailsHtml(x) : ""}</div>`;
     }
 
@@ -2977,20 +2990,17 @@
       const z = (name, wert, o = {}) => (wert ? `<div class="${o.breit ? "breit" : ""}"><span>${esc(name)}</span><span>${o.html || esc(wert)}${o.zusatz ? ` <span class="klein">${esc(o.zusatz)}</span>` : ""}${o.kopier ? kopier(wert) : ""}</span></div>` : "");
       const gruppe = (titel, icon, zeilen) => { const t = zeilen.join(""); return t ? `<div class="gruppe"><h4><ha-icon icon="${icon}"></ha-icon>${titel}</h4>${t.startsWith("<div") ? `<div class="werte">${t}</div>` : t}</div>` : ""; };
       const link = (u, text, icon) => (webOk(u) ? `<a class="link" href="${esc(u)}" target="_blank" rel="noopener noreferrer"><ha-icon icon="${icon}"></ha-icon>${text}</a>` : "");
-      const k = x.kauf;
-      const von = (f) => ((k.von_garantie || []).includes(f) ? "(Garantieliste)" : "");
-      const l = x.live;
-      const ip = l.ip || x.ip;
-      const links = [link(x.handbuch_url, "Handbuch", "mdi:book-open-page-variant-outline"), link(x.web_url, "Bedienoberfläche", "mdi:open-in-new"), l.ha && admin ? `<button class="k mini" data-aktion="ha|${esc(x.ha_id)}"><ha-icon icon="mdi:home-assistant"></ha-icon>In Home Assistant</button>` : ""].filter(Boolean).join("");
+      const g = x.garantie;
+      const links = [link(x.handbuch_url, "Handbuch", "mdi:book-open-page-variant-outline"), link(x.web_url, "Bedienoberfläche", "mdi:open-in-new"), x.in_ha && admin ? `<button class="k mini" data-aktion="ha|${esc(x.ha_id)}"><ha-icon icon="mdi:home-assistant"></ha-icon>In Home Assistant</button>` : ""].filter(Boolean).join("");
       const text = PebsWeitergeben.text([x.hersteller, x.modell].filter(Boolean).join(" "), x.seriennummer ? `Seriennummer: ${x.seriennummer}` : "", x.artikelnummer ? `Artikelnummer: ${x.artikelnummer}` : "", x.bereich ? `Bereich: ${x.bereich}` : "",
-        k.kaufdatum ? `Gekauft am ${datum(k.kaufdatum)}${k.haendler ? ` bei ${k.haendler}` : ""}${ok(k.kaufpreis) ? ` für ${eur(k.kaufpreis)}` : ""}` : "", k.garantie_bis ? `Garantie bis ${datum(k.garantie_bis)}` : "", x.handbuch_url ? `Handbuch: ${x.handbuch_url}` : "", ...x.weitere.map((w) => `${w.name}: ${w.wert}`), x.notiz);
+        x.kaufdatum ? `Gekauft am ${datum(x.kaufdatum)}${x.haendler ? ` bei ${x.haendler}` : ""}${ok(x.kaufpreis) ? ` für ${eur(x.kaufpreis)}` : ""}` : "", g.ende ? `Garantie bis ${datum(g.ende)}` : "", x.fall ? `Garantiefall: ${x.fall.notiz}` : "", x.handbuch_url ? `Handbuch: ${x.handbuch_url}` : "", ...x.weitere.map((w) => `${w.name}: ${w.wert}`), x.notiz);
       const wgId = `geraet:${x.id}`;
       return `<div class="details">
         ${links ? `<div class="knoepfe" style="gap:12px;margin:2px 0 6px">${links}</div>` : ""}
         ${gruppe("Gerät", "mdi:devices", [z("Hersteller", x.hersteller), z("Modell", x.modell, { kopier: true }), z("Seriennummer", x.seriennummer, { kopier: true }), z("Artikelnummer", x.artikelnummer, { kopier: true }), z("Verwendungsbereich", x.bereich), z("Standort", x.standort), z("Für", x.person), z("Zustand", x.zustand_text), z("In Betrieb seit", x.inbetrieb && datum(x.inbetrieb)), z("Notiz", x.notiz, { breit: true })])}
-        ${gruppe("Kauf & Garantie", "mdi:cart-outline", [z("Kaufpreis", ok(k.kaufpreis) ? eur(k.kaufpreis) : "", { zusatz: von("kaufpreis") }), z("Kaufdatum", k.kaufdatum && datum(k.kaufdatum), { zusatz: von("kaufdatum") }), z("Lieferant", k.haendler, { zusatz: von("haendler") }), z("Bestellnummer", k.bestellnummer, { zusatz: von("bestellnummer"), kopier: true }), z("Garantie bis", k.garantie_bis && datum(k.garantie_bis), { zusatz: [k.garantie_laeuft ? "läuft" : "abgelaufen", von("garantie_bis")].filter(Boolean).join(" ") })])}
-        ${this._garantieHtml(x)}
-        ${gruppe("Netzwerk & Software", "mdi:lan", [z("IP-Adresse", ip, { kopier: true, html: `${l.online === true || l.online === false ? `<span class="punkt ${l.online ? "an" : ""}" title="${l.online ? "verbunden" : "nicht verbunden"}"></span>` : ""}${esc(ip)}`, zusatz: x.ip && l.ip && x.ip !== l.ip ? `(eingetragen: ${x.ip})` : "" }), z("Netzwerkname", l.netzname || x.netzname), z("MAC-Adresse", x.mac, { kopier: true }), z("Softwareversion", l.firmware || x.firmware, { zusatz: l.firmware && x.firmware && l.firmware !== x.firmware ? `(eingetragen: ${x.firmware})` : "" })])}
+        ${gruppe("Kauf", "mdi:cart-outline", [z("Kaufpreis", ok(x.kaufpreis) ? eur(x.kaufpreis) : "", { zusatz: x.menge > 1 && ok(x.kaufpreis) ? `(${x.menge} Stück, je ${eur(x.kaufpreis / x.menge)})` : "" }), z("Kaufdatum", x.kaufdatum && datum(x.kaufdatum)), z("Lieferant", x.haendler), z("Bestellnummer", x.bestellnummer, { kopier: true }), x.menge > 1 && !ok(x.kaufpreis) ? z("Menge", String(x.menge)) : ""])}
+        ${gruppe("Garantie", "mdi:shield-check-outline", g.in_liste ? [z("Garantieende", g.ende ? datum(g.ende) : "fehlt – Dauer oder Ende eintragen", { zusatz: g.ende ? (x.garantie_bis ? "(eingetragen)" : "(berechnet)") : "" }), z("Restzeit", g.rest_text), z("Garantiedauer", g.dauer_text), z("Garantiestart", x.garantie_start && datum(x.garantie_start)), z("Art", g.ende ? g.art_text : ""), z("Garantiefall", x.fall ? [x.fall.datum ? `am ${datum(x.fall.datum)}` : "", x.fall.notiz].filter(Boolean).join(": ") : "", { breit: true })] : [])}
+        ${gruppe("Netzwerk & Software", "mdi:lan", [z("IP-Adresse", x.ip, { kopier: true }), z("Netzwerkname", x.netzname), z("MAC-Adresse", x.mac, { kopier: true }), z("Softwareversion", x.firmware || x.firmware_ha, { zusatz: x.firmware && x.firmware_ha && x.firmware !== x.firmware_ha ? `(in Home Assistant: ${x.firmware_ha})` : "" })])}
         ${gruppe("Weitere Angaben", "mdi:format-list-bulleted", x.weitere.map((w) => z(w.name, w.wert)))}
         ${this._dokumenteHtml(x)}
         ${x.fehlt.length && !x.archiviert ? `<div class="klein">Fehlt noch: ${esc(x.fehlt.join(", "))}</div>` : ""}
@@ -3004,14 +3014,8 @@
     }
 
     _bezuege(x) {
-      const nr = String(x.kauf.bestellnummer || "").replace(/\s+/g, "").toUpperCase();
+      const nr = String(x.bestellnummer || "").replace(/\s+/g, "").toUpperCase();
       return [...x.dokumente.map((d) => `paperless:${d.paperless_id}`), ...x.doks.map((d) => `dokument:${d}`), ...(nr.replace(/[^A-Z0-9]/g, "").length >= 5 ? [`bestellnr:${nr}`] : [])];
-    }
-
-    _garantieHtml(x) {
-      if (x.garantie) return `<div class="klein">Kaufdaten aus der Garantieliste: „${esc(x.garantie.artikel)}“ <button class="k mini" data-aktion="garantieZeigen|${esc(x.garantie.id)}"><ha-icon icon="mdi:open-in-new"></ha-icon>Öffnen</button>${x.garantie.hand ? ` <button class="k mini" data-aktion="garantie|${esc(x.id)}|"><ha-icon icon="mdi:link-variant-off"></ha-icon>Lösen</button>` : ""}</div>`;
-      if (!x.garantie_moeglich.length) return "";
-      return `<div class="hinweis orange"><ha-icon icon="mdi:cart-check"></ha-icon><div><div class="t">Ist das der Kauf dazu?</div>${x.garantie_moeglich.map((g) => `<div class="treffer"><div>${esc(g.artikel)}</div><div class="klein">${esc([g.kaufdatum ? datum(g.kaufdatum) : "", ok(g.kaufpreis) ? eur(g.kaufpreis) : "", g.haendler].filter(Boolean).join(" · "))}</div><div class="knoepfe"><button class="k mini haupt" data-aktion="garantie|${esc(x.id)}|${esc(g.id)}"><ha-icon icon="mdi:link-variant"></ha-icon>Ja, verknüpfen</button></div></div>`).join("")}</div></div>`;
     }
 
     _dokumenteHtml(x) {
@@ -3031,31 +3035,30 @@
         suche = `<div class="suche-box" data-anker="s:${esc(x.id)}"><div class="such"><input type="search" data-ds="${esc(x.id)}" data-fokus="ds:${esc(x.id)}" value="${esc(s.text || "")}" placeholder="Suchtext (leer = passend zum Gerät)" aria-label="Suchtext"><button class="k" data-aktion="suchen|${esc(x.id)}"><ha-icon icon="mdi:magnify"></ha-icon>Suchen</button><button class="k" data-aktion="sucheZu|${esc(x.id)}"><ha-icon icon="mdi:close"></ha-icon>Schließen</button></div>
           ${s.laedt ? `<div class="klein">sucht in Paperless …</div>` : s.fehler ? `<div class="fehlertext">${esc(s.fehler)}</div>` : (s.treffer || []).map((t) => `<div class="treffer"><div class="tt"><b>${esc(t.titel)}</b><span class="klein">${esc([t.datum ? datum(t.datum) : "", t.korrespondent, t.typ].filter(Boolean).join(" · "))}</span></div><div class="knoepfe">${da.has(t.paperless_id) ? `<span class="marke gruen">zugeordnet</span>` : `<button class="k mini haupt" data-aktion="zuordnen|${esc(x.id)}|${t.paperless_id}"><ha-icon icon="mdi:paperclip-plus"></ha-icon>Zuordnen</button>`}<button class="k mini" data-aktion="belegOeffnen|${t.paperless_id}"><ha-icon icon="mdi:open-in-new"></ha-icon>Ansehen</button></div></div>`).join("") || `<div class="klein">Nichts Passendes in Paperless gefunden.</div>`}</div>`;
       }
-      const knopf = admin && this._d.paperless && !s ? `<div class="knoepfe"><button class="k" data-aktion="sucheAuf|${esc(x.id)}"><ha-icon icon="mdi:file-search-outline"></ha-icon>Dokument suchen</button></div>` : "";
+      const hoch = admin && x.garantie.in_liste && this._d.garantieliste && this._hass.services?.pebs_garantieablaufliste?.beleg && window.pebsAssistent?.da?.(this._hass);
+      const knopf = admin && this._d.paperless && !s ? `<div class="knoepfe"><button class="k" data-aktion="sucheAuf|${esc(x.id)}"><ha-icon icon="mdi:file-search-outline"></ha-icon>Dokument suchen</button>${hoch ? `<button class="k" data-aktion="hochladen|${esc(x.id)}"><ha-icon icon="mdi:file-upload-outline"></ha-icon>Rechnung hochladen</button>` : ""}</div>` : "";
       return zeilen || suche || knopf ? `<div class="gruppe"><h4><ha-icon icon="mdi:paperclip"></ha-icon>Dokumente</h4>${zeilen}${knopf}${suche}</div>` : "";
     }
 
     // ------------------------------------------------------------------ Vorschläge
     _vorschlaegeHtml() {
       const alle = (this._d.vorschlaege || []).filter((v) => this._passt([v.werte.name, v.werte.hersteller, v.werte.modell, v.werte.seriennummer, v.werte.ip, v.werte.mac, v.werte.standort, v.integration]));
-      const anzahl = (q) => alle.filter((v) => v.quelle === q).length;
-      const liste = alle.filter((v) => v.quelle === this._vQuelle);
+      const liste = alle;
       const geraete = (this._d.geraete || []).filter((x) => !x.archiviert);
       const zeigen = liste.slice(0, this._vMehr);
-      return `<div class="chips" style="margin:6px 0">${[["ha", "Home Assistant"], ["fritz", "FRITZ!Box"]].map(([k, n]) => `<button class="${this._vQuelle === k ? "an" : ""}" data-aktion="vQuelle|${k}">${n} <span class="zahl">${anzahl(k)}</span></button>`).join("")}</div>
-        <div class="klein">${this._vQuelle === "ha" ? "Geräte, die Home Assistant kennt und die noch nicht in der Liste stehen." : "Geräte im Heimnetz, die Home Assistant nicht mit Hersteller und Modell kennt."}</div>
-        ${zeigen.map((v) => { const w = v.werte; return `<div class="beleg" data-anker="v:${esc(v.key)}"><div class="bt"><ha-icon icon="${iconVon(w.bereich)}"></ha-icon><b>${esc(w.name)}</b>${v.wechselnd ? `<span class="marke orange" title="Handys und Tablets nutzen oft zufällige Adressen, die sich ändern können">wechselnde MAC-Adresse</span>` : ""}</div>
+      return `<div class="klein" style="margin:6px 0">Geräte, die Home Assistant kennt und die noch nicht in der Liste stehen. Steht eins schon da, tippe auf „Verknüpfen“, sonst auf „Übernehmen“.</div>
+        ${zeigen.map((v) => { const w = v.werte; return `<div class="beleg" data-anker="v:${esc(v.key)}"><div class="bt"><ha-icon icon="${iconVon(w.bereich)}"></ha-icon><b>${esc(w.name)}</b></div>
           <div class="klein">${esc([[w.hersteller, w.modell].filter(Boolean).join(" "), w.seriennummer ? `SN ${w.seriennummer}` : "", w.standort, w.ip, v.integration].filter(Boolean).join(" · "))}</div>
           <div class="knoepfe treffer" style="border:0;padding:0"><button class="k mini haupt" data-aktion="vorschlag|uebernehmen" data-key="${esc(v.key)}"><ha-icon icon="mdi:plus"></ha-icon>Übernehmen</button><button class="k mini" data-aktion="vorschlag|verwerfen" data-key="${esc(v.key)}"><ha-icon icon="mdi:eye-off-outline"></ha-icon>Ausblenden</button>
-          ${geraete.length ? `<select data-zu aria-label="Mit vorhandenem Gerät verknüpfen"><option value="">Gehört zu …</option>${geraete.map((x) => `<option value="${esc(x.id)}"${v.gleich === x.id ? " selected" : ""}>${esc(x.name)}</option>`).join("")}</select>${`<button class="k mini" data-aktion="vorschlag|verknuepfen" data-key="${esc(v.key)}"><ha-icon icon="mdi:link-variant"></ha-icon>Verknüpfen</button>`}` : ""}</div>${v.gleich ? `<div class="klein" style="color:${ORANGE}">Gleiche Seriennummer wie „${esc(this._geraet(v.gleich)?.name || "")}“</div>` : ""}</div>`; }).join("") || `<div class="leer">${this._suche ? "Nichts gefunden." : "Keine Vorschläge."}</div>`}
+          ${geraete.length ? `<select data-zu aria-label="Mit vorhandenem Gerät verknüpfen"><option value="">Gehört zu …</option>${geraete.map((x) => `<option value="${esc(x.id)}"${v.gleich === x.id ? " selected" : ""}>${esc(x.name)}</option>`).join("")}</select>${`<button class="k mini" data-aktion="vorschlag|verknuepfen" data-key="${esc(v.key)}"><ha-icon icon="mdi:link-variant"></ha-icon>Verknüpfen</button>`}` : ""}</div>${v.gleich ? `<div class="klein" style="color:${ORANGE}">${v.sicher ? "Gleiche Seriennummer wie" : "Ähnlich wie"} „${esc(this._geraet(v.gleich)?.name || "")}“</div>` : ""}</div>`; }).join("") || `<div class="leer">${this._suche ? "Nichts gefunden." : "Keine Vorschläge."}</div>`}
         ${liste.length > zeigen.length ? `<div class="knoepfe"><button class="k" data-aktion="vMehr"><ha-icon icon="mdi:chevron-down"></ha-icon>Weitere ${Math.min(30, liste.length - zeigen.length)} von ${liste.length - zeigen.length} zeigen</button></div>` : ""}
         ${this._d.verworfen ? `<div class="knoepfe"><button class="k mini" data-aktion="vorschlag|wieder"><ha-icon icon="mdi:restore"></ha-icon>${this._d.verworfen} ausgeblendete wieder zeigen</button></div>` : ""}`;
     }
 
     // ------------------------------------------------------------------ Formular
     _formVon(x) {
-      const werte = { zustand: x?.zustand || "betrieb", notiz: x?.notiz || "" };
-      for (const [, , felder] of FORM) for (const [f] of felder) werte[f] = x ? (f === "kaufpreis" ? (ok(x[f]) ? zahlF(x[f]).replace(/\./g, "") : "") : x[f] || "") : "";
+      const werte = { zustand: x?.zustand || "betrieb", notiz: x?.notiz || "", garantie_art: x?.garantie_art || "garantie" };
+      for (const [, , felder] of FORM) for (const [f] of felder) werte[f] = x ? (f === "kaufpreis" ? (ok(x[f]) ? zahlF(x[f]).replace(/\./g, "") : "") : f === "fall_datum" ? x.fall?.datum || "" : f === "fall_notiz" ? x.fall?.notiz || "" : String(x[f] || "")) : "";
       return { id: x?.id || "", werte, weitere: (x?.weitere || []).map((w) => ({ ...w })) };
     }
 
@@ -3063,21 +3066,34 @@
       const f = this._form;
       const x = f.id ? this._geraet(f.id) : null;
       const alle = this._d.geraete || [];
-      const werteVon = (k) => [...new Set(alle.map((y) => (k === "haendler" ? y.kauf.haendler : y[k])).filter(Boolean))].sort((a, b) => a.localeCompare(b, "de"));
+      const werteVon = (k) => [...new Set(alle.map((y) => y[k]).filter(Boolean))].sort((a, b) => a.localeCompare(b, "de"));
       const listen = { bereiche: this._d.bereiche, standorte: this._d.standorte, personen: this._d.personen, hersteller: werteVon("hersteller"), haendler: werteVon("haendler") };
-      const ausGarantie = (k) => {
-        if (!(x?.kauf.von_garantie || []).includes(k)) return "";
-        const v = x.kauf[k];
-        return `<small>leer = Garantieliste: ${esc(k === "kaufpreis" ? eur(v) : /datum|bis/.test(k) ? datum(v) : v)}</small>`;
-      };
+      // IP-Adressen aus der FRITZ!Box als Auswahl beim Tippen (Adresse mit Gerätenamen) – nichts wird geprüft
+      const netz = (this._d.netz || []).map((n) => `<option value="${esc(n.ip)}" label="${esc(n.name)}">`).join("");
+      const wahl = (k, werte) => `<select data-f="${k}">${Object.entries(werte).map(([a, n]) => `<option value="${a}"${f.werte[k] === a ? " selected" : ""}>${esc(n)}</option>`).join("")}</select>`;
+      const unten = { garantie_bis: `<small data-berechnet>${esc(this._endeText(f.werte))}</small>`, ip: netz ? "<small>Adressen aus der FRITZ!Box erscheinen als Auswahl</small>" : "" };
       return `<div class="form" data-form data-anker="form"><h4><ha-icon icon="${f.id ? "mdi:pencil-outline" : "mdi:plus"}"></ha-icon>${f.id ? "Gerät bearbeiten" : "Neues Gerät"}</h4>
-        ${FORM.map(([titel, icon, felder]) => `<h4 style="margin-top:12px"><ha-icon icon="${icon}"></ha-icon>${titel}</h4><div class="feld">${felder.map(([k, n, attr = "", liste]) => `<label class="${["name", "handbuch_url", "web_url"].includes(k) ? "breit" : ""}"><span>${n}</span><input data-f="${k}" data-fokus="f:${k}" value="${esc(f.werte[k] ?? "")}" ${attr} ${liste ? `list="pebs-gv-${liste}"` : ""}>${ausGarantie(k)}</label>`).join("")}${titel === "Gerät" ? `<label><span>Zustand</span><select data-f="zustand">${Object.entries(this._d.zustaende).map(([k, n]) => `<option value="${k}"${f.werte.zustand === k ? " selected" : ""}>${esc(n)}</option>`).join("")}</select></label>` : ""}</div>`).join("")}
+        ${FORM.map(([titel, icon, felder]) => `<h4 style="margin-top:12px"><ha-icon icon="${icon}"></ha-icon>${titel}</h4><div class="feld">${felder.map(([k, n, attr = "", liste]) => `<label class="${["name", "handbuch_url", "web_url", "fall_notiz"].includes(k) ? "breit" : ""}"><span>${n}</span><input data-f="${k}" data-fokus="f:${k}" value="${esc(f.werte[k] ?? "")}" ${attr} ${liste ? `list="pebs-gv-${liste}"` : ""}>${unten[k] || ""}</label>`).join("")}${titel === "Gerät" ? `<label><span>Zustand</span>${wahl("zustand", this._d.zustaende)}</label>` : titel === "Garantie" ? `<label><span>Art</span>${wahl("garantie_art", this._d.garantie_arten)}</label>` : ""}</div>`).join("")}
         <h4 style="margin-top:12px"><ha-icon icon="mdi:format-list-bulleted"></ha-icon>Weitere Angaben</h4>
         ${f.weitere.map((w, i) => `<div class="paar"><input data-w="${i}|name" data-fokus="w:${i}n" value="${esc(w.name)}" placeholder="z. B. Nennleistung" aria-label="Bezeichnung"><input data-w="${i}|wert" data-fokus="w:${i}w" value="${esc(w.wert)}" placeholder="Wert" aria-label="Wert"></div>`).join("")}
         <div class="knoepfe"><button class="k mini" data-aktion="weitere"><ha-icon icon="mdi:plus"></ha-icon>Angabe hinzufügen</button></div>
         <div class="feld"><label class="breit"><span>Notiz (keine Passwörter)</span><textarea data-f="notiz" data-fokus="f:notiz" maxlength="3000">${esc(f.werte.notiz)}</textarea></label></div>
-        ${Object.entries(listen).map(([k, w]) => `<datalist id="pebs-gv-${k}">${(w || []).map((v) => `<option value="${esc(v)}">`).join("")}</datalist>`).join("")}
+        ${Object.entries(listen).map(([k, w]) => `<datalist id="pebs-gv-${k}">${(w || []).map((v) => `<option value="${esc(v)}">`).join("")}</datalist>`).join("")}<datalist id="pebs-gv-netz">${netz}</datalist>
         <div class="knoepfe"><button class="k haupt" data-aktion="formSpeichern"><ha-icon icon="mdi:content-save-outline"></ha-icon>Speichern</button><button class="k" data-aktion="formWeg"><ha-icon icon="mdi:close"></ha-icon>Abbrechen</button></div></div>`;
+    }
+
+    // Garantieende wie in der Integration (§ 188 BGB): derselbe Tag im Zielmonat, sonst dessen letzter Tag
+    _endeText(w) {
+      if (w.garantie_bis) return "von Hand eingetragen";
+      const beginn = w.garantie_start || w.kaufdatum;
+      const m = zahlLesen(w.garantie_monate);
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(beginn || "") || !Number.isInteger(m) || m < 1) return "berechnet aus Kaufdatum und Dauer";
+      const [j, mo, t] = beginn.split("-").map(Number);
+      const ziel = j * 12 + mo - 1 + m;
+      const jahr = Math.floor(ziel / 12);
+      const monat = (ziel % 12) + 1;
+      const tag = Math.min(t, new Date(jahr, monat, 0).getDate());
+      return `berechnet: ${String(tag).padStart(2, "0")}.${String(monat).padStart(2, "0")}.${jahr}`;
     }
 
     // ------------------------------------------------------------------ Einstellungen und Hilfe
@@ -3085,10 +3101,10 @@
       const e = this._d.einstellungen;
       const q = this._d.quellen;
       const h = (k, t) => `<label class="haken"><input type="checkbox" data-e="${k}" ${e[k] ? "checked" : ""}> ${t}</label>`;
-      return `<div class="einst" data-anker="einst"><h4><ha-icon icon="mdi:cog-outline"></ha-icon>Einstellungen</h4>${h("aus_ha", "Vorschläge aus Home Assistant")}${h("aus_fritz", "Vorschläge aus der FRITZ!Box")}${h("nur_admins", "Nur Administratoren sehen die Geräte")}
+      return `<div class="einst" data-anker="einst"><h4><ha-icon icon="mdi:cog-outline"></ha-icon>Einstellungen</h4>${h("aus_ha", "Vorschläge aus Home Assistant")}${h("nur_admins", "Nur Administratoren sehen die Geräte")}
         <div class="knoepfe"><button class="k haupt" data-aktion="einstSpeichern"><ha-icon icon="mdi:content-save-outline"></ha-icon>Speichern</button></div>
-        <div class="klein" style="margin-top:8px">Gelesen: ${q.ha} Geräte in Home Assistant · ${q.fritz} im Heimnetz · Garantieliste ${q.garantie === false ? "nicht eingerichtet" : `${q.garantien} Einträge`} · Paperless ${this._d.paperless ? "eingerichtet" : "nicht eingerichtet"} · Version ${VERSION}</div>
-        ${this._hilfe("einst", "Was bedeuten die Einstellungen?", ["<b>Vorschläge:</b> Haken weg, wenn aus dieser Quelle nichts vorgeschlagen werden soll. Schon übernommene Geräte bleiben, und IP-Adresse und Softwareversion werden dort weiter aktuell angezeigt.", "<b>Nur Administratoren:</b> Andere Benutzer sehen die Geräte dann nicht. Vorschläge, die Suche in Paperless und diese Einstellungen sehen immer nur Administratoren."])}</div>`;
+        <div class="klein" style="margin-top:8px">Gelesen: ${q.ha} Geräte in Home Assistant · ${q.fritz} Adressen aus der FRITZ!Box · Garantieliste ${this._d.garantieliste ? "wird von hier gefüllt" : "nicht verbunden"} · Paperless ${this._d.paperless ? "eingerichtet" : "nicht eingerichtet"} · Version ${VERSION}</div>
+        ${this._hilfe("einst", "Was bedeuten die Einstellungen?", ["<b>Vorschläge:</b> Haken weg, wenn keine Geräte aus Home Assistant vorgeschlagen werden sollen. Schon übernommene bleiben.", "<b>Nur Administratoren:</b> Andere Benutzer sehen die Geräte dann nicht. Vorschläge, die Suche in Paperless und diese Einstellungen sehen immer nur Administratoren."])}</div>`;
     }
 
     _hilfeAllgemein() {
@@ -3096,11 +3112,12 @@
         "<b>Was hier steht:</b> jedes Gerät mit Hersteller, Modell, Serien- und Artikelnummer, Verwendungsbereich, Standort, Kaufdaten, Garantie, Handbuch, Netzwerkdaten und Dokumenten – gruppiert nach Verwendungsbereich. Ein Tipp auf die Überschrift klappt den Bereich zu.",
         "<b>Neues Gerät:</b> mit <b>+</b> oben. Pflicht ist nur der Name. Was in kein Feld passt (Nennleistung, Netzeinstellung …), kommt unter „Weitere Angaben“.",
         "<b>Aus einem Dokument:</b> Im peBs Assistenten steht unter jedem ausgewerteten Dokument „Als Gerät übernehmen“. Seriennummer, Modell, Kaufpreis usw. kommen aus den Eckdaten, das Dokument hängt gleich am Gerät. Gibt es das Gerät schon (gleiche Seriennummer), werden nur leere Felder ergänzt.",
-        "<b>Vorschläge:</b> Geräte aus Home Assistant und der FRITZ!Box. „Übernehmen“ legt das Gerät an, „Gehört zu …“ und „Verknüpfen“ hängt den Vorschlag an ein vorhandenes, „Ausblenden“ nimmt ihn weg. Nichts kommt ohne dein Zutun in die Liste.",
-        "<b>Immer aktuell:</b> IP-Adresse, Netzwerkname und Softwareversion liest die Karte bei verknüpften Geräten alle 30 Minuten neu. Weicht deine Angabe ab, steht sie dahinter. Der grüne Punkt heißt: mit dem Heimnetz verbunden.",
-        "<b>Kaufdaten:</b> Kaufpreis, Kaufdatum, Lieferant und Garantie kommen aus der peBs Garantieablaufliste, sobald das Gerät verknüpft ist – bei gleicher Seriennummer von selbst, sonst nach „Ist das der Kauf dazu?“. Was du hier selbst einträgst, geht vor.",
+        "<b>Kauf und Garantie (neu in 2.0):</b> Kaufdatum, Kaufpreis, Lieferant, Garantiedauer, Garantieende und Garantiefall trägst du hier am Gerät ein. Die <b>Garantieliste entsteht daraus von selbst</b> – jedes Gerät mit Kaufdatum oder Garantieangabe steht dort. Das Garantieende wird aus Kaufdatum (oder Garantiestart) und Dauer berechnet; steht auf der Garantiekarte ein festes Datum, trag es direkt ein.",
+        "<b>Rechnung:</b> Dokumente mit der Art „Rechnung / Kassenzettel“ oder „Garantiekarte“ sind auch in der Garantieliste der Beleg. „Rechnung hochladen“ springt in den peBs Assistenten; sobald das Dokument in Paperless ist, kommt es von selbst ans Gerät.",
+        "<b>IP-Adresse:</b> ein freies Feld. Beim Tippen erscheinen die Adressen aus der FRITZ!Box als Auswahl, und bei bekannter MAC-Adresse wird ein leeres Feld beim Speichern einmal gefüllt. Danach ändert sich nichts mehr von selbst: keine Prüfung, keine Abfragen.",
+        "<b>Vorschläge:</b> Geräte aus Home Assistant. „Übernehmen“ legt das Gerät an, „Gehört zu …“ mit „Verknüpfen“ ergänzt ein vorhandenes (nur leere Felder), „Ausblenden“ nimmt den Vorschlag weg. Nichts kommt ohne dein Zutun in die Liste.",
         "<b>Handbuch:</b> als Link eintragen oder das PDF aus Paperless unter „Dokument suchen“ zuordnen und als „Handbuch“ markieren.",
-        "<b>Angaben fehlen:</b> Die Kachel oben zeigt Geräte ohne Seriennummer, Kaufdatum, Rechnung oder Handbuch. Ein Tipp filtert die Liste, ein Tipp auf „Geräte“ zeigt wieder alle.",
+        "<b>Angaben fehlen:</b> Die Kachel oben zeigt Geräte ohne Seriennummer, Kaufdatum, Rechnung, Garantie oder Handbuch. Ein Tipp filtert die Liste, ein Tipp auf „Geräte“ zeigt wieder alle.",
         "<b>Ausmustern:</b> für verkaufte, verschenkte oder entsorgte Geräte – sie zählen nicht mehr mit, bleiben aber nachschlagbar.",
         "<b>Keine Passwörter:</b> Zugangsdaten gehören in deinen Passwortmanager, nicht hierher.",
       ]);
@@ -3292,7 +3309,6 @@
     _a_nur(k) { this._nur = this._nur === k ? "" : k; this._reiter = "geraete"; this._darstellen(); }
     _a_reiter(k) { this._reiter = k; this._darstellen(); }
     _a_bereich(b) { if (this._zu.has(b)) this._zu.delete(b); else this._zu.add(b); this._darstellen(); }
-    _a_vQuelle(q) { this._vQuelle = q; this._vMehr = 30; this._darstellen(); }
     _a_vMehr() { this._vMehr += 30; this._darstellen(); }
     _a_frage(id) { this._frage = id || null; this._darstellen(); }
     _a_formWeg() { this._form = null; this._darstellen(); }
@@ -3341,15 +3357,22 @@
       return this._speichern(knopf, "geraet", { id, aktion }, () => { if (aktion === "loeschen") this._offen.delete(id); });
     }
 
-    async _a_garantie(id, gid, knopf) { return this._speichern(knopf, "geraet", { id, garantie_id: gid || "" }); }
-
-    async _a_garantieZeigen(gid) {
+    async _a_hochladen(id) {
+      const x = this._geraet(id);
+      if (!x) return;
+      const beleg = (aktion) => this._hass.callWS({ type: "call_service", domain: "pebs_garantieablaufliste", service: "beleg", service_data: { id: x.gid, aktion }, return_response: true });
+      let gut = false;
       try {
-        const r = await this._hass.callWS({ type: "pebs_garantieablaufliste/ort" });
-        if (r?.pfad) return this._gehe(`${r.pfad}?pebs_garantie=${encodeURIComponent(gid)}`);
-      } catch (_e) { /* Meldung unten */ }
-      this._meldung("Die Garantieliste steht auf keinem Dashboard.", true);
-      return null;
+        const r = (await beleg("erwarten"))?.response;
+        if (r?.ok === false) throw new Error(r.fehler);
+        gut = await window.pebsAssistent?.oeffnen?.(this._hass, { ansicht: "hochladen", titel: `Rechnung für „${x.name}“ hochladen`,
+          zurueck: `${location.pathname}?${PARAM}=${encodeURIComponent(id)}`, zurueckText: "Zurück zur Geräteverwaltung", herkunft: `Geräteverwaltung › ${x.name}`.slice(0, 120) });
+        if (!gut) await beleg("nicht_erwarten");
+      } catch (e) {
+        this._meldung(`Hochladen nicht möglich: ${e?.message || e}`, true);
+        return;
+      }
+      if (!gut) this._meldung("peBs Assistent nicht erreichbar.", true);
     }
 
     _a_ha(id) { this._gehe(`/config/devices/device/${encodeURIComponent(id)}`); }

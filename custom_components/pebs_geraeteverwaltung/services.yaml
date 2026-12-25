@@ -70,6 +70,33 @@ geraet:
     weitere:
       selector:
         object:
+    menge:
+      selector:
+        number:
+          min: 1
+          max: 999
+          mode: box
+    garantie_monate:
+      selector:
+        number:
+          min: 1
+          max: 600
+          mode: box
+    garantie_start:
+      selector:
+        date:
+    garantie_art:
+      selector:
+        text:
+    fall_datum:
+      selector:
+        date:
+    fall_notiz:
+      selector:
+        text:
+    bestellnummer:
+      selector:
+        text:
 dokument:
   fields:
     id:
@@ -145,12 +172,21 @@ einstellungen:
     aus_ha:
       selector:
         boolean:
-    aus_fritz:
-      selector:
-        boolean:
 diagnose:
 verbund_suchen:
   fields:
     bezuege:
       selector:
         object:
+garantie_daten:
+garantie_speichern:
+  fields:
+    eintraege:
+      selector:
+        object:
+    erstmals:
+      selector:
+        boolean:
+    nur_admins:
+      selector:
+        boolean:

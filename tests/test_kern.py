@@ -19,7 +19,7 @@ def _geraet(kid, eintrag, **mehr):
                                     **mehr})
 
 
-async def _einrichten(hass, nur_admins=False):
+async def _einrichten(hass):
     hass.auth.benutzer = {"admin": types.SimpleNamespace(is_admin=True), "gast": types.SimpleNamespace(is_admin=False)}
     for domain in ("muster", "sun", "fritz"):
         e = ha_attrappe.ConfigEntry(hass, entry_id=domain)
@@ -32,9 +32,6 @@ async def _einrichten(hass, nur_admins=False):
         _geraet("dienst", "muster", manufacturer="Muster", entry_type="service"),
         _geraet("sonne", "sun", manufacturer="Muster"), _geraet("leer", "muster"),
         _geraet("aus", "muster", manufacturer="Muster", disabled_by="user"))}
-    hass.services.async_register("pebs_garantieablaufliste", "daten", lambda call: {
-        "eintraege": [{"id": "g1", "artikel": "Muster Solar", "kaufpreis": 5.0, "seriennummer": "99887766",
-                       "belege": [{}]}], "einstellungen": {"nur_admins": nur_admins}})
     await paket.async_setup(hass, {})
     entry = ha_attrappe.ConfigEntry(hass)
     entry.domain = DOMAIN
@@ -49,20 +46,23 @@ async def _dienst(hass, name, daten=None, benutzer="admin"):
 
 def test_ablauf(hass):
     async def los():
-        entry = await _einrichten(hass, nur_admins=True)
+        entry = await _einrichten(hass)
         assert (await _dienst(hass, "aktualisieren"))["ok"]
         d = await _dienst(hass, "daten")
         assert [v["key"] for v in d["vorschlaege"]] == ["ha:dose"] and d["vorschlaege"][0]["werte"]["ip"] == "192.0.2.5"
         r = await _dienst(hass, "aus_dokument", DOK)
         assert r["ok"] and r["parameter"] == "pebs_geraet"
-        x = (await _dienst(hass, "daten"))["geraete"][0]
-        assert x["kauf"]["kaufpreis"] == 5
-        gast = await _dienst(hass, "daten", benutzer="gast")  # Garantieliste ist nur für Administratoren
-        assert gast["geraete"][0]["kauf"]["kaufpreis"] is None and gast["vorschlaege"] == []
+        gast = await _dienst(hass, "daten", benutzer="gast")
+        assert gast["vorschlaege"] == [] and gast["netz"] == [] and d["netz"] == [{"ip": "192.0.2.5", "name": "dose"}]
+        n = await _dienst(hass, "geraet", {"name": "Dose", "mac": "00-11-22-33-44-55"})
+        assert hass.speicher[DOMAIN]["geraete"][n["id"]]["ip"] == "192.0.2.5"  # leer: einmal aus der FRITZ!Box
+        await _dienst(hass, "geraet", {"id": n["id"], "ip": "192.0.2.200"})
+        await _dienst(hass, "aktualisieren")
+        assert hass.speicher[DOMAIN]["geraete"][n["id"]]["ip"] == "192.0.2.200"
         assert not (await _dienst(hass, "vorschlag", {"key": "ha:dose", "aktion": "uebernehmen"}, "gast"))["ok"]
         kern = entry.runtime_data
         assert kern.beleg_erlaubt(41, False) and not kern.beleg_erlaubt(42, False)
-        assert sensor.GeraeteSensor(entry).native_value == 1
+        assert sensor.GeraeteSensor(entry).native_value == 2
         assert hass.speicher[DOMAIN]["geraete"]
         await _dienst(hass, "einstellungen", {"nur_admins": True})
         with pytest.raises(ha_attrappe.Unauthorized):

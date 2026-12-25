@@ -2,17 +2,15 @@
 
 from __future__ import annotations
 
-import asyncio
 import copy
 import logging
 import time
 from collections.abc import Callable
-from datetime import timedelta
 from typing import Any
 
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant, callback
-from homeassistant.helpers.dispatcher import async_dispatcher_connect, async_dispatcher_send
+from homeassistant.helpers.dispatcher import async_dispatcher_send
 from homeassistant.helpers.storage import Store
 from homeassistant.util import dt as dt_util
 
@@ -20,10 +18,8 @@ from . import logik, quellen
 from .const import (
     BELEG_URL,
     DOK_ARTEN,
-    GARANTIE_SIGNAL,
-    INTERVALL_MIN,
+    GARANTIE_ARTEN,
     KARTE_TYP,
-    NACHLAUF_S,
     NAME,
     PARAM,
     SIGNAL_NEU,
@@ -33,7 +29,7 @@ from .const import (
     VERSION,
     ZUSTAENDE,
 )
-from .nach_start import async_call_later, async_track_time_interval
+from .nach_start import async_call_later
 
 _LOGGER = logging.getLogger(__name__)
 ORTE_S = 10 * 60
@@ -66,11 +62,8 @@ class Kern:
         self.paperless = quellen.Paperless(hass)
         self.ha: list[dict[str, Any]] = []
         self.netz: dict[str, dict[str, Any]] = {}
-        self.garantien: dict[str, Any] = {"da": None, "liste": [], "nur_admins": False}
         self.stand: dict[str, Any] = {"zeit": None, "laeuft": False, "fehler": []}
         self._abmelden: list[Callable[[], None]] = []
-        self._nachlauf: Callable[[], None] | None = None
-        self._sperre = asyncio.Lock()
         self._orte: dict[str, Any] = {}
         self._orte_zeit = 0.0
 
@@ -81,64 +74,44 @@ class Kern:
         self._rechnen()
 
     async def async_start(self) -> None:
-        self._abmelden += [
-            async_call_later(self.hass, START_VERZOEGERUNG_S, self._zeitplan),
-            async_track_time_interval(self.hass, self._zeitplan, timedelta(minutes=INTERVALL_MIN)),
-            async_dispatcher_connect(self.hass, GARANTIE_SIGNAL, callback(lambda *_a: self._anstossen()))]
+        self._abmelden.append(async_call_later(self.hass, START_VERZOEGERUNG_S, self._nach_start))
 
     @callback
     def async_stop(self) -> None:
         for weg in self._abmelden:
             weg()
         self._abmelden.clear()
-        if self._nachlauf:
-            self._nachlauf()
-            self._nachlauf = None
 
     def _speichern(self) -> None:
         self.store.async_delay_save(lambda: self.sp, 2)
 
-    @callback
-    def _anstossen(self) -> None:
-        if self._nachlauf:
-            return
-
-        async def los(_jetzt: Any = None) -> None:
-            self._nachlauf = None
-            await self.aktualisieren()
-
-        self._nachlauf = async_call_later(self.hass, NACHLAUF_S, los)
-
-    async def _zeitplan(self, *_: Any) -> None:
+    async def _nach_start(self, *_: Any) -> None:
         await self.aktualisieren()
 
     # ------------------------------------------------------------ Lesen und Rechnen
 
+    def _lesen(self) -> None:
+        """Geräteverzeichnis von Home Assistant und die Geräteliste, die FRITZ!Box Tools schon hat – beides liegt im
+        Speicher, es geht keine Abfrage ins Netz. Kein Takt: nur nach dem Start und wenn die Karte geöffnet wird."""
+        fehler: list[str] = []
+        try:
+            self.ha = quellen.ha_geraete(self.hass)
+            self.netz = quellen.netzwerk(self.hass)
+        except Exception as err:  # noqa: BLE001 – andere Fassung von Home Assistant: Liste bleibt benutzbar
+            _LOGGER.warning("%s: Geräte aus Home Assistant nicht lesbar", NAME, exc_info=True)
+            fehler.append(f"Geräte aus Home Assistant nicht lesbar: {err}")
+        self.stand.update(zeit=dt_util.now().isoformat(timespec="seconds"), fehler=fehler)
+        self._rechnen()
+
     async def aktualisieren(self) -> dict[str, Any]:
-        """Alle Quellen neu lesen. Fällt eine aus, bleibt ihr letzter Stand."""
-        async with self._sperre:
-            fehler: list[str] = []
-            vorher = self.erg
-            try:
-                self.ha = quellen.ha_geraete(self.hass)
-                self.netz = quellen.netzwerk(self.hass)
-            except Exception as err:  # noqa: BLE001 – andere Fassung von Home Assistant: Liste bleibt benutzbar
-                _LOGGER.warning("%s: Geräte aus Home Assistant nicht lesbar", NAME, exc_info=True)
-                fehler.append(f"Geräte aus Home Assistant nicht lesbar: {err}")
-            try:
-                self.garantien = await quellen.garantien(self.hass)
-            except quellen.QuellenFehler as err:
-                fehler.append(str(err))
-            self._rechnen()
-            geaendert = vorher != self.erg or fehler != self.stand["fehler"]
-            self.stand.update(zeit=dt_util.now().isoformat(timespec="seconds"), fehler=fehler)
-        if geaendert:
+        vorher = self.erg
+        self._lesen()
+        if vorher != self.erg:
             async_dispatcher_send(self.hass, SIGNAL_NEU)
-        return {"ok": not fehler, "fehler": "; ".join(fehler), **self.zaehler()}
+        return {"ok": not self.stand["fehler"], "fehler": "; ".join(self.stand["fehler"]), **self.zaehler()}
 
     def _rechnen(self) -> None:
-        self.erg = logik.auswerten(copy.deepcopy(self.sp), self.ha, self.netz, self.garantien["liste"],
-                                   dt_util.now().date())
+        self.erg = logik.auswerten(copy.deepcopy(self.sp), self.ha, self.netz, dt_util.now().date())
 
     def _nach_aenderung(self) -> None:
         self._speichern()
@@ -151,9 +124,9 @@ class Kern:
         return dict(self.erg.get("zaehler") or {})
 
     async def daten(self, admin: bool = True) -> dict[str, Any]:
-        """Alles für die Karte. Vorschläge nur für Administratoren; Kaufdaten nur, wenn der Benutzer auch die
-        Garantieablaufliste sehen darf."""
-        e = self.erg if admin or not self.garantien["nur_admins"] else logik.ohne_garantie(self.erg)
+        """Alles für die Karte. Vorschläge und die Adressen aus der FRITZ!Box nur für Administratoren."""
+        self._lesen()
+        e = self.erg
         return {
             "version": VERSION, "heute": dt_util.now().date().isoformat(), "stand": self.stand, "admin": admin,
             "einstellungen": self.sp["einstellungen"], "geraete": e.get("geraete") or [],
@@ -161,8 +134,10 @@ class Kern:
             "bereiche": e.get("bereiche") or [], "standorte": e.get("standorte") or [], "zustaende": ZUSTAENDE,
             "dok_arten": DOK_ARTEN, "personen": quellen.personen(self.hass), "verworfen": len(self.sp["verworfen"]),
             "paperless": self.paperless.zugang() is not None, "beleg_url": BELEG_URL,
-            "quellen": {"ha": len(self.ha), "fritz": len(self.netz), "garantie": self.garantien["da"],
-                        "garantien": len(self.garantien["liste"])}}
+            "garantie_arten": GARANTIE_ARTEN, "garantieliste": self.sp["garantie_uebernommen"],
+            "netz": sorted(({"ip": n["ip"], "name": n["name"]} for n in self.netz.values() if n["ip"]),
+                           key=lambda n: n["name"].casefold()) if admin else [],
+            "quellen": {"ha": len(self.ha), "fritz": len(self.netz)}}
 
     def beleg_erlaubt(self, pid: int, admin: bool) -> bool:
         if admin:
@@ -184,15 +159,23 @@ class Kern:
         if name == "diagnose":
             return {**logik.diagnose(self.sp, self.erg), "version": VERSION, "stand": self.stand["zeit"],
                     "fehler": self.stand["fehler"], "ha": len(self.ha), "fritz": len(self.netz),
-                    "garantien": len(self.garantien["liste"]), "paperless": self.paperless.zugang() is not None}
-        if not admin and name in ("dokument", "dokumente_suchen", "vorschlag", "aus_dokument", "einstellungen"):
+                    "paperless": self.paperless.zugang() is not None}
+        if not admin and name in ("dokument", "dokumente_suchen", "vorschlag", "aus_dokument", "einstellungen",
+                                  "garantie_speichern"):
             return {"ok": False, "fehler": "Das dürfen nur Administratoren."}
+        if name == "garantie_daten":  # für peBs Garantieablaufliste
+            return {"ok": True, "uebernommen": self.sp["garantie_uebernommen"],
+                    "eintraege": copy.deepcopy(logik.garantie_daten(self.sp))}
         if name == "dokumente_suchen":
             return await self._dokumente_suchen(d)
         if name == "geraet":
             aktion = logik.txt(d.get("aktion"), 20) or "speichern"
             erg = (logik.geraet_setzen(self.sp, d, zeit) if aktion == "speichern"
                    else logik.geraet_aktion(self.sp, logik.txt(d.get("id"), 20), aktion, zeit))
+            if erg.get("ok") and aktion == "speichern":
+                self._ip_ergaenzen(erg["id"])
+        elif name == "garantie_speichern":
+            erg = logik.garantie_speichern(self.sp, d, zeit)
         elif name == "dokument":
             if (logik.txt(d.get("aktion"), 20) or "dazu") == "dazu" and not logik.txt(d.get("titel")):
                 pid = logik.ganz_sauber(d.get("paperless_id"), 1, 10**12)
@@ -216,6 +199,13 @@ class Kern:
         if erg.get("ok"):
             self._nach_aenderung()
         return erg
+
+    def _ip_ergaenzen(self, gid: str) -> None:
+        """Beim Speichern: fehlt die IP-Adresse und kennt die FRITZ!Box die MAC-Adresse, wird sie einmal eingetragen.
+        Eingetragenes ändert sich nie von selbst."""
+        e = self.sp["geraete"][gid]
+        if not e["ip"] and (mac := logik.mac_sauber(e["mac"])):
+            e["ip"] = (quellen.netzwerk(self.hass).get(mac) or {}).get("ip", "")
 
     async def _dokumente_suchen(self, d: dict[str, Any]) -> dict[str, Any]:
         """Dokumente in Paperless: mit Suchtext, sonst über Seriennummer, Modell und Namen des Geräts. Nur lesen."""

@@ -18,7 +18,7 @@
     },
     "aktualisieren": {
       "name": "Aktualisieren",
-      "description": "Home Assistant, FRITZ!Box und Garantieliste neu lesen.",
+      "description": "Geräte aus Home Assistant neu lesen.",
       "fields": {}
     },
     "geraet": {
@@ -108,6 +108,34 @@
         "weitere": {
           "name": "Weitere Angaben",
           "description": "Liste mit name und wert."
+        },
+        "menge": {
+          "name": "Menge",
+          "description": "Stückzahl."
+        },
+        "garantie_monate": {
+          "name": "Garantiedauer",
+          "description": "Dauer in Monaten."
+        },
+        "garantie_start": {
+          "name": "Garantiestart",
+          "description": "Leer = Kaufdatum."
+        },
+        "garantie_art": {
+          "name": "Art der Garantie",
+          "description": "garantie, gewaehrleistung, haendler oder verlaengert."
+        },
+        "fall_datum": {
+          "name": "Garantiefall am",
+          "description": "Wann ein Mangel gemeldet wurde."
+        },
+        "fall_notiz": {
+          "name": "Garantiefall",
+          "description": "Was gemeldet wurde."
+        },
+        "bestellnummer": {
+          "name": "Bestellnummer",
+          "description": "Nummer der Bestellung."
         }
       }
     },
@@ -214,10 +242,6 @@
         "aus_ha": {
           "name": "Vorschläge aus Home Assistant",
           "description": "Geräte aus Home Assistant vorschlagen."
-        },
-        "aus_fritz": {
-          "name": "Vorschläge aus der FRITZ!Box",
-          "description": "Geräte aus dem Heimnetz vorschlagen."
         }
       }
     },
@@ -233,6 +257,29 @@
         "bezuege": {
           "name": "Bezüge",
           "description": "Liste „art:wert“."
+        }
+      }
+    },
+    "garantie_daten": {
+      "name": "Garantiedaten",
+      "description": "Geräte mit Garantie für peBs Garantieablaufliste (nur Antwort).",
+      "fields": {}
+    },
+    "garantie_speichern": {
+      "name": "Aus der Garantieliste speichern",
+      "description": "Änderungen aus peBs Garantieablaufliste ans Gerät übernehmen.",
+      "fields": {
+        "eintraege": {
+          "name": "Einträge",
+          "description": "Liste von Einträgen."
+        },
+        "erstmals": {
+          "name": "Erstmals",
+          "description": "Einmalige Übernahme aller bisherigen Einträge."
+        },
+        "nur_admins": {
+          "name": "Nur Administratoren",
+          "description": "Sichtbarkeit der Garantieliste mitnehmen."
         }
       }
     }

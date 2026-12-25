@@ -18,7 +18,7 @@
     },
     "aktualisieren": {
       "name": "Refresh",
-      "description": "Read all sources again.",
+      "description": "Read Home Assistant devices again.",
       "fields": {}
     },
     "geraet": {
@@ -108,6 +108,34 @@
         "weitere": {
           "name": "More details",
           "description": "List of name and wert."
+        },
+        "menge": {
+          "name": "Quantity",
+          "description": "Number of items."
+        },
+        "garantie_monate": {
+          "name": "Warranty period",
+          "description": "Months."
+        },
+        "garantie_start": {
+          "name": "Warranty start",
+          "description": "Empty = purchase date."
+        },
+        "garantie_art": {
+          "name": "Warranty type",
+          "description": "garantie, gewaehrleistung, haendler or verlaengert."
+        },
+        "fall_datum": {
+          "name": "Claim date",
+          "description": "When a defect was reported."
+        },
+        "fall_notiz": {
+          "name": "Claim",
+          "description": "What was reported."
+        },
+        "bestellnummer": {
+          "name": "Order number",
+          "description": "Order number."
         }
       }
     },
@@ -214,10 +242,6 @@
         "aus_ha": {
           "name": "Suggest from Home Assistant",
           "description": "Suggest Home Assistant devices."
-        },
-        "aus_fritz": {
-          "name": "Suggest from FRITZ!Box",
-          "description": "Suggest network devices."
         }
       }
     },
@@ -233,6 +257,29 @@
         "bezuege": {
           "name": "References",
           "description": "List of art:wert."
+        }
+      }
+    },
+    "garantie_daten": {
+      "name": "Warranty data",
+      "description": "Devices with warranty for peBs Garantieablaufliste (response only).",
+      "fields": {}
+    },
+    "garantie_speichern": {
+      "name": "Save from warranty list",
+      "description": "Apply changes from peBs Garantieablaufliste to the devices.",
+      "fields": {
+        "eintraege": {
+          "name": "Entries",
+          "description": "List of entries."
+        },
+        "erstmals": {
+          "name": "First time",
+          "description": "One-time import of all existing entries."
+        },
+        "nur_admins": {
+          "name": "Administrators only",
+          "description": "Keep the visibility of the warranty list."
         }
       }
     }

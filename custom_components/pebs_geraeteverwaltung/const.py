@@ -4,7 +4,7 @@ from __future__ import annotations
 
 DOMAIN = "pebs_geraeteverwaltung"
 NAME = "peBs Geräteverwaltung"
-VERSION = "1.0.0"
+VERSION = "2.0.0"
 REPO = "https://github.com/bryce2071/peBs-ha-geraeteverwaltung"
 
 SPEICHER_VERSION = 1
@@ -23,16 +23,12 @@ PARAM = "pebs_geraet"
 
 # ---------------------------------------------------------------- Quellen
 PAPERLESS_DOMAIN = "paperless_ngx"  # Zugang aus der Paperless-ngx-Integration – kein eigener
-GARANTIE_DOMAIN = "pebs_garantieablaufliste"  # Kaufdaten, Rechnung und Garantie (nur lesend)
-GARANTIE_SIGNAL = "pebs_garantieablaufliste_neu"
-FRITZ_DOMAIN = "fritz"  # FRITZ!Box Tools: IP-Adresse, MAC-Adresse und Netzwerkname
+FRITZ_DOMAIN = "fritz"  # FRITZ!Box Tools: nur die IP-Adresse beim Eintragen – keine Vorschläge, keine Abfragen
 ZEITLIMIT_S = 60
 MAX_DATEI = 60 * 1024 * 1024
 NAMEN_S = 15 * 60
 SUCHE_MAX = 25
-START_VERZOEGERUNG_S = 120
-INTERVALL_MIN = 30
-NACHLAUF_S = 20
+START_VERZOEGERUNG_S = 120  # einmal nach dem Start; danach nur, wenn die Karte geöffnet wird
 
 # Integrationen, deren „Geräte“ in Home Assistant keine Geräte zum Anfassen sind
 HA_OHNE = frozenset({
@@ -50,10 +46,15 @@ BEREICHE = ("PV-Anlage", "Heizung & Warmwasser", "E-Auto & Wallbox", "Netzwerk &
             "Haushalt", "Unterhaltung", "Computer & Handy", "Werkzeug & Garten", "Aquarium", "Pool", "Gesundheit",
             "Sicherheit", "Sonstiges")
 ZUSTAENDE = {"betrieb": "in Betrieb", "reserve": "Reserve", "defekt": "defekt", "reparatur": "in Reparatur"}
-DOK_ARTEN = {"handbuch": "Handbuch", "rechnung": "Rechnung", "typenschild": "Typenschild", "protokoll": "Protokoll",
+DOK_ARTEN = {"handbuch": "Handbuch", "rechnung": "Rechnung / Kassenzettel", "garantie": "Garantiekarte", "typenschild": "Typenschild", "protokoll": "Protokoll",
              "sonst": "Dokument"}
 QUELLEN = {"hand": "von Hand", "dokument": "Dokument im peBs Assistenten", "ha": "Home Assistant",
-           "fritz": "FRITZ!Box"}
+           "garantie": "peBs Garantieablaufliste"}
+# Art der Garantie (Kennungen wie in peBs Garantieablaufliste)
+GARANTIE_ARTEN = {"garantie": "Herstellergarantie", "gewaehrleistung": "Gewährleistung (gesetzlich)",
+                  "haendler": "Händlergarantie", "verlaengert": "Garantieverlängerung"}
+GARANTIE_DOKUMENTE = ("rechnung", "garantie")  # diese Dokumente gehen als Beleg an die Garantieablaufliste
+BALD_TAGE = 60
 
 # ---------------------------------------------------------------- Grenzen
 MAX_EINTRAEGE = 3000
@@ -62,7 +63,9 @@ MAX_WEITERE = 40
 MAX_TEXT = 160
 MAX_NOTIZ = 3000
 MAX_VERWORFEN = 6000
+MAX_MONATE = 600
+MAX_MENGE = 999
 
 DIENSTE = ("daten", "aktualisieren", "geraet", "dokument", "dokumente_suchen", "vorschlag", "aus_dokument",
-           "einstellungen", "diagnose", "verbund_suchen")
-NUR_ANTWORT = ("daten", "dokumente_suchen", "diagnose", "verbund_suchen")
+           "einstellungen", "diagnose", "verbund_suchen", "garantie_daten", "garantie_speichern")
+NUR_ANTWORT = ("daten", "garantie_daten", "dokumente_suchen", "diagnose", "verbund_suchen")

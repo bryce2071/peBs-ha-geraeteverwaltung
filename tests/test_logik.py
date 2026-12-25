@@ -19,8 +19,7 @@ DOK = {"dokument": "d1a2b3", "paperless_id": 41, "titel": "Muster Solar 8.0 – 
 
 def test_adressen():
     assert L.mac_sauber("00-11-22-aa-bb-cc") == "00:11:22:AA:BB:CC" and L.mac_sauber("00:11") == ""
-    assert L.mac_wechselnd("02:11:22:33:44:66") and not L.mac_wechselnd("00:11:22:33:44:55")
-    assert L.ip_sauber("192.0.2.300") == "" and L.ip_sauber("fe80::1%eth0") == "fe80::1"
+    assert L.ip_aus_url("http://192.0.2.5:80/x") == "192.0.2.5" and L.ip_aus_url("http://geraet.local") == ""
     assert L.url_sauber("javascript:alert(1)") == "" and L.url_sauber("http://u:p@example.org") == ""
     assert L.url_sauber("example.org/a.pdf") == "https://example.org/a.pdf"
 
@@ -28,9 +27,10 @@ def test_adressen():
 def test_speichern_pruefen_und_laden():
     sp = L.speicher_sauber({})
     assert not L.geraet_setzen(sp, {"name": ""}, ZEIT)["ok"]
-    assert "IP-Adresse" in L.geraet_setzen(sp, {"name": "x", "ip": "abc"}, ZEIT)["fehler"]
     assert not L.geraet_setzen(sp, {"name": "x", "kaufdatum": "31.02.2026"}, ZEIT)["ok"] and not sp["geraete"]
     r = L.geraet_setzen(sp, {"name": "Pumpe", "kaufpreis": "1.299,00", "weitere": [{"name": "A", "wert": "1"}]}, ZEIT)
+    L.geraet_setzen(sp, {"id": r["id"], "ip": "192.0.2.7 (Keller)"}, ZEIT)  # freies Feld, keine Prüfung
+    assert sp["geraete"][r["id"]]["ip"] == "192.0.2.7 (Keller)"
     assert L.speicher_sauber(sp) == sp and sp["geraete"][r["id"]]["kaufpreis"] == 1299
     L.geraet_setzen(sp, {"id": r["id"], "kaufpreis": ""}, ZEIT)
     assert sp["geraete"][r["id"]]["kaufpreis"] is None and sp["geraete"][r["id"]]["weitere"]
@@ -53,20 +53,20 @@ def test_aus_dokument_neu_und_ergaenzen():
     assert (e["name"], e["firmware"], e["kaufpreis"], e["haendler"]) == ("Mein Wechselrichter", "9", 2100, "Musterhandel")
 
 
-def test_vorschlaege_zusammengefasst_uebernehmen_verwerfen():
+def test_vorschlaege_nur_aus_home_assistant():
     sp = L.speicher_sauber({})
     v = L.vorschlaege_bilden(sp, HA, NETZ)
-    assert [x["key"] for x in v] == ["ha:h1", "mac:02:11:22:33:44:66"] and v[1]["wechselnd"]
+    assert [x["key"] for x in v] == ["ha:h1"]  # die FRITZ!Box allein gibt kein Gerät, nur die IP-Adresse
     assert v[0]["werte"]["ip"] == "192.0.2.5"
+    assert L.vorschlaege_bilden(sp, HA, {})[0]["werte"]["ip"] == "192.0.2.5"  # sonst aus der Bedienoberfläche
     r = L.vorschlag_entscheiden(sp, v, {"key": "ha:h1", "aktion": "uebernehmen"}, ZEIT)
-    L.vorschlag_entscheiden(sp, v, {"key": "mac:02:11:22:33:44:66", "aktion": "verwerfen"}, ZEIT)
     assert not L.vorschlaege_bilden(sp, HA, NETZ)
-    x = L.auswerten(sp, HA, NETZ, [], HEUTE)["geraete"][0]
-    assert x["live"] == {"ha": True, "firmware": "2.0", "ip": "192.0.2.5", "netzname": "musterdose", "online": True}
+    andere = {"00:11:22:33:44:55": {"ip": "192.0.2.99", "name": "neu"}}
+    assert L.auswerten(sp, HA, andere, HEUTE)["geraete"][0]["ip"] == "192.0.2.5"  # ändert sich nie von selbst
     L.geraet_aktion(sp, r["id"], "loeschen", ZEIT)
-    assert not L.vorschlaege_bilden(sp, HA, NETZ)  # gelöscht: kommt nicht von selbst wieder
+    assert not L.vorschlaege_bilden(sp, HA, NETZ)
     L.vorschlag_entscheiden(sp, [], {"aktion": "wieder"}, ZEIT)
-    assert len(L.vorschlaege_bilden(sp, HA, NETZ)) == 2
+    assert len(L.vorschlaege_bilden(sp, HA, NETZ)) == 1
 
 
 def test_vorschlag_mit_vorhandenem_verknuepfen():
@@ -80,31 +80,60 @@ def test_vorschlag_mit_vorhandenem_verknuepfen():
     assert not L.vorschlaege_bilden(sp, HA, {})
 
 
-def test_kaufdaten_aus_garantie():
+def test_garantie_am_geraet():
     sp = L.speicher_sauber({})
-    a = L.geraet_setzen(sp, {"name": "Muster Bohrer BX 200", "haendler": "Eigener"}, ZEIT)["id"]
-    b = L.geraet_setzen(sp, {"name": "Lampe", "seriennummer": "SN-55555"}, ZEIT)["id"]
-    g = [{"id": "g1", "artikel": "Muster Akku Bohrer BX 200 blau", "kaufpreis": 100.0, "menge": 2, "belege": 1,
-          "kaufdatum": "2026-01-02", "haendler": "Musterhandel", "ende": "2028-01-02", "seriennummer": ""},
-         {"id": "g2", "artikel": "Leuchte", "kaufpreis": 9.0, "seriennummer": "sn55555", "ende": None}]
-    x = {y["id"]: y for y in L.auswerten(sp, [], {}, g, HEUTE)["geraete"]}
-    assert x[a]["garantie"] is None and [m["id"] for m in x[a]["garantie_moeglich"]] == ["g1"]  # nur Vorschlag
-    assert x[b]["garantie"]["id"] == "g2" and x[b]["kauf"]["kaufpreis"] == 9  # Seriennummer: sicher
-    L.geraet_setzen(sp, {"id": a, "garantie_id": "g1"}, ZEIT)
-    erg = L.auswerten(sp, [], {}, g, HEUTE)
-    x = next(y for y in erg["geraete"] if y["id"] == a)
-    assert x["kauf"]["kaufpreis"] == 50 and x["kauf"]["haendler"] == "Eigener" and x["kauf"]["garantie_laeuft"]
-    assert "Rechnung" not in x["fehlt"] and erg["zaehler"]["wert"] == 59
-    ohne = L.ohne_garantie(erg)
-    y = next(y for y in ohne["geraete"] if y["id"] == a)
-    assert y["kauf"]["kaufpreis"] is None and y["kauf"]["haendler"] == "Eigener" and ohne["zaehler"]["wert"] == 0
-    assert not y["kauf"]["garantie_laeuft"] and x["kauf"]["garantie_laeuft"]
+    r = L.geraet_setzen(sp, {"name": "Pumpe", "kaufdatum": "2025-01-31", "garantie_monate": 25, "kaufpreis": 50}, ZEIT)
+    x = L.auswerten(sp, [], {}, HEUTE)
+    g = x["geraete"][0]["garantie"]
+    assert (g["ende"], g["stand"]) == ("2027-02-28", "aktiv") and x["zaehler"]["garantie"] == 1
+    L.geraet_setzen(sp, {"id": r["id"], "garantie_bis": "2027-01-10"}, ZEIT)
+    assert L.auswerten(sp, [], {}, HEUTE)["geraete"][0]["garantie"]["stand"] == "bald"
+    assert not L.geraet_setzen(sp, {"id": r["id"], "garantie_bis": "2020-01-10"}, ZEIT)["ok"]
+    assert not L.in_garantieliste(L.leeres_geraet())
+
+
+def _eintrag(gid="g1234abcd", **mehr):
+    return {"id": gid, "artikel": "Muster Bohrer BX 200", "menge": 1, "kaufpreis": 100.0, "kaufdatum": "2026-01-02",
+            "haendler": "Musterhandel", "start": None, "dauer_monate": 24, "ende_hand": None, "art": "gewaehrleistung",
+            "person": "", "seriennummer": "", "bestellnummer": "MH-1", "notiz": "", "belege": [
+                {"paperless_id": 41, "titel": "Beleg", "datum": "2026-01-02", "typ": "Bon", "korrespondent": "",
+                 "von": "auto", "zeit": ZEIT}], "beleg_nicht": [7], "fall": None, "archiviert": None,
+            "quelle": {"art": "bestellung", "key": "b5", "gruppe": "Werkzeug", "dok": ""}, "beleg_gesucht": ZEIT,
+            "angelegt": ZEIT, "geaendert": ZEIT, **mehr}
+
+
+def test_garantieliste_uebernehmen_hin_und_zurueck():
+    sp = L.speicher_sauber({})
+    assert not L.garantie_speichern(sp, {"eintraege": [_eintrag()]}, ZEIT)["ok"]  # erst die einmalige Übernahme
+    vorhanden = L.geraet_setzen(sp, {"name": "Mein Gerät", "seriennummer": "SN-55555", "kaufpreis": 9}, ZEIT)["id"]
+    alle = [_eintrag(), _eintrag("g2222", artikel="Anderes", seriennummer="sn 55555", belege=[])]
+    assert L.garantie_speichern(sp, {"eintraege": alle, "erstmals": True}, ZEIT)["anzahl"] == 2
+    assert set(sp["geraete"]) == {"v1234abcd", vorhanden}
+    m = sp["geraete"][vorhanden]
+    assert (m["name"], m["kaufpreis"], m["haendler"]) == ("Mein Gerät", 9, "Musterhandel")
+    zurueck = {x["id"]: x for x in L.garantie_daten(sp)}
+    assert zurueck["g1234abcd"] == {**_eintrag(), "geraet": "v1234abcd"} and "g2222" in zurueck
+    assert L.speicher_sauber(sp) == sp
+    assert L.garantie_speichern(sp, {"eintraege": alle, "erstmals": True}, ZEIT)["anzahl"] == 0  # nur einmal
+
+
+def test_aenderung_aus_der_garantieliste_laesst_anderes_stehen():
+    sp = L.speicher_sauber({})
+    L.garantie_speichern(sp, {"eintraege": [_eintrag()], "erstmals": True}, ZEIT)
+    L.geraet_setzen(sp, {"id": "v1234abcd", "ip": "192.0.2.1", "bereich": "Pool"}, ZEIT)
+    L.dokument_setzen(sp, {"id": "v1234abcd", "paperless_id": 50, "titel": "Handbuch"}, ZEIT)
+    neu = {**L.garantie_daten(sp)[0], "belege": [], "fall": {"datum": "2026-05-01", "notiz": "defekt"}}
+    assert L.garantie_speichern(sp, {"eintraege": [neu]}, ZEIT)["ok"]
+    e = sp["geraete"]["v1234abcd"]
+    assert (e["ip"], e["bereich"], e["fall"]["notiz"]) == ("192.0.2.1", "Pool", "defekt")
+    assert [d["paperless_id"] for d in e["dokumente"]] == [50]
+    assert not L.garantie_speichern(sp, {"eintraege": [neu, {"id": "x"}]}, ZEIT)["ok"]
 
 
 def test_verbund():
     sp = L.speicher_sauber({})
     L.dokument_uebernehmen(sp, DOK, ZEIT)
-    liste = L.auswerten(sp, [], {}, [], HEUTE)["geraete"]
+    liste = L.auswerten(sp, [], {}, HEUTE)["geraete"]
     t = L.verbund_suchen(liste, ["paperless:41"], "custom:k")
     assert t[0]["bezug"] == "paperless:41" and t[0]["link"]["parameter"] == {"pebs_geraet": liste[0]["id"]}
     assert L.verbund_suchen(liste, ["dokument:d1a2b3"], "k") and not L.verbund_suchen(liste, ["paperless:4"], "k")

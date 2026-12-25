@@ -1,5 +1,5 @@
 """Quellen: Paperless-ngx (Handbücher, Rechnungen), Geräte in Home Assistant, Netzwerk der FRITZ!Box (Integration
-FRITZ!Box Tools) und peBs Garantieablaufliste (Kaufdaten). Überall wird nur gelesen, eigene Zugangsdaten gibt es nicht.
+FRITZ!Box Tools, nur für die IP-Adresse). Überall wird nur gelesen, eigene Zugangsdaten gibt es nicht.
 """
 
 from __future__ import annotations
@@ -19,7 +19,6 @@ from homeassistant.helpers.aiohttp_client import async_get_clientsession
 from . import logik
 from .const import (
     FRITZ_DOMAIN,
-    GARANTIE_DOMAIN,
     HA_OHNE,
     MAX_DATEI,
     NAMEN_S,
@@ -176,27 +175,6 @@ class Paperless:
             raise QuellenFehler(f"Paperless nicht erreichbar: {err}") from err
 
 
-# ---------------------------------------------------------------- peBs Garantieablaufliste
-
-async def garantien(hass: HomeAssistant) -> dict[str, Any]:
-    """Einträge der Garantieablaufliste – {da, liste, nur_admins}."""
-    if not hass.services.has_service(GARANTIE_DOMAIN, "daten"):
-        return {"da": False, "liste": [], "nur_admins": False}
-    try:
-        async with asyncio.timeout(ZEITLIMIT_S):
-            r = await hass.services.async_call(GARANTIE_DOMAIN, "daten", {}, blocking=True, return_response=True)
-    except TimeoutError as err:
-        raise QuellenFehler("peBs Garantieablaufliste hat nicht rechtzeitig geantwortet.") from err
-    except Exception as err:  # noqa: BLE001 – jede Störung der Quelle nur melden
-        raise QuellenFehler(f"peBs Garantieablaufliste: {err}") from err
-    r = r if isinstance(r, dict) else {}
-    felder = ("id", "artikel", "menge", "kaufpreis", "kaufdatum", "haendler", "ende", "seriennummer", "bestellnummer",
-              "status")
-    liste = [{**{k: x.get(k) for k in felder}, "belege": len(x.get("belege") or [])}
-             for x in r.get("eintraege") or [] if isinstance(x, dict) and x.get("id")]
-    return {"da": True, "liste": liste, "nur_admins": bool((r.get("einstellungen") or {}).get("nur_admins"))}
-
-
 # ---------------------------------------------------------------- Geräte in Home Assistant
 
 def ha_geraete(hass: HomeAssistant) -> list[dict[str, Any]]:
@@ -228,28 +206,27 @@ def ha_geraete(hass: HomeAssistant) -> list[dict[str, Any]]:
 # ---------------------------------------------------------------- Netzwerk der FRITZ!Box
 
 def netzwerk(hass: HomeAssistant) -> dict[str, dict[str, Any]]:
-    """MAC-Adresse → IP-Adresse, Netzwerkname, verbunden – aus FRITZ!Box Tools (auch Geräte, deren Entität dort
+    """MAC-Adresse → IP-Adresse und Netzwerkname, wie FRITZ!Box Tools sie schon kennt (keine Abfrage im Netz) – aus FRITZ!Box Tools (auch Geräte, deren Entität dort
     abgeschaltet ist), sonst aus den Anwesenheits-Entitäten."""
     aus: dict[str, dict[str, Any]] = {}
 
-    def dazu(mac: Any, ip: Any, name: Any, online: Any) -> None:
+    def dazu(mac: Any, ip: Any, name: Any) -> None:
         m = logik.mac_sauber(mac)
         if not m:
             return
         alt = aus.get(m) or {}
-        aus[m] = {"ip": logik.ip_sauber(ip) or alt.get("ip", ""), "name": logik.txt(name, 80) or alt.get("name", ""),
-                  "online": bool(online) or bool(alt.get("online"))}
+        aus[m] = {"ip": logik.txt(ip, 80) or alt.get("ip", ""), "name": logik.txt(name, 80) or alt.get("name", "")}
 
     for e in hass.config_entries.async_entries(FRITZ_DOMAIN):
         if e.state is not ConfigEntryState.LOADED:
             continue
         geraete = getattr(getattr(e, "runtime_data", None), "devices", None)
         for mac, g in list(geraete.items()) if isinstance(geraete, dict) else []:
-            dazu(mac, getattr(g, "ip_address", ""), getattr(g, "hostname", ""), getattr(g, "is_connected", False))
+            dazu(mac, getattr(g, "ip_address", ""), getattr(g, "hostname", ""))
     for s in hass.states.async_all("device_tracker"):
         a = s.attributes
         if a.get("source_type") == "router" and a.get("mac"):
-            dazu(a["mac"], a.get("ip"), a.get("host_name") or a.get("friendly_name"), s.state == "home")
+            dazu(a["mac"], a.get("ip"), a.get("host_name") or a.get("friendly_name"))
     return aus
 
 

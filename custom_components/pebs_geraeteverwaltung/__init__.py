@@ -1,8 +1,8 @@
 """peBs Geräteverwaltung – alle Geräte im Haus mit Hersteller, Modell, Seriennummer, Verwendungsbereich, Kaufdaten,
 Handbuch, Netzwerkdaten und Dokumenten.
 
-Vorschläge kommen aus Home Assistant und der FRITZ!Box, Geräte auch aus Dokumenten des peBs Assistenten („Als Gerät
-übernehmen“). Kaufdatum, Preis und Garantie stammen – wenn verknüpft – aus der peBs Garantieablaufliste. Karte
+Vorschläge kommen aus Home Assistant (IP-Adresse aus der FRITZ!Box), Geräte auch aus Dokumenten des peBs Assistenten („Als Gerät
+übernehmen“). Kaufdaten und Garantie stehen hier am Gerät; die peBs Garantieablaufliste entsteht daraus. Karte
 ``custom:pebs-geraeteverwaltung-karte`` (wird automatisch geladen), Sensor ``sensor.pebs_geraeteverwaltung``.
 """
 
