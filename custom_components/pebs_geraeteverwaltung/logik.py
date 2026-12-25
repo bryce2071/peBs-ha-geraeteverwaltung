@@ -520,6 +520,7 @@ def ergaenzen(e: dict[str, Any], werte: dict[str, Any]) -> list[str]:
 # ---------------------------------------------------------------- Bereich erraten
 
 _BEREICH = (
+    ("Smart Home", r"smart energy|smart thermo|comet dect|fritz!?dect"),
     ("E-Auto & Wallbox", r"wallbox|wattpilot|ladestation|elektroauto|\bevse?\b"),
     ("PV-Anlage", r"wechselrichter|photovoltaik|\bpv\b|fronius|\bsymo\b|gen24|solaredge|\bbyd\b|smart ?meter|solarmodul"),
     ("Heizung & Warmwasser", r"wärmepumpe|heizung|stiebel|warmwasser|pufferspeicher|thermostat|heizkörper|wasserfilter"),

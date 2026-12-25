@@ -31,7 +31,9 @@ async def _einrichten(hass):
         _geraet("dose", "muster", manufacturer="Muster", model="MD 1", connections={("mac", "00:11:22:33:44:55")}),
         _geraet("dienst", "muster", manufacturer="Muster", entry_type="service"),
         _geraet("sonne", "sun", manufacturer="Muster"), _geraet("leer", "muster"),
-        _geraet("aus", "muster", manufacturer="Muster", disabled_by="user"))}
+        _geraet("aus", "muster", manufacturer="Muster", disabled_by="user"),
+        _geraet("netz", "fritz", manufacturer="FRITZ!", model="FRITZ!Box Tracked device"),
+        _geraet("nas (Volume 1)", "muster", manufacturer="Muster"))}
     await paket.async_setup(hass, {})
     entry = ha_attrappe.ConfigEntry(hass)
     entry.domain = DOMAIN

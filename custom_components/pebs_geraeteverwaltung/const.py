@@ -4,7 +4,7 @@ from __future__ import annotations
 
 DOMAIN = "pebs_geraeteverwaltung"
 NAME = "peBs Geräteverwaltung"
-VERSION = "2.0.0"
+VERSION = "2.0.1"
 REPO = "https://github.com/bryce2071/peBs-ha-geraeteverwaltung"
 
 SPEICHER_VERSION = 1
@@ -39,6 +39,7 @@ HA_OHNE = frozenset({
     "adguard", "browser_mod", "scheduler", "nordpool", "tibber_prices", "season", "tod", "threshold", "derivative",
     "integration", "statistics", "min_max", "generic_thermostat", "generic_hygrostat", "powercalc", "adaptive_lighting",
     "speedtestdotnet", "uptime", "ping", "mcp_server", "ha_mcp_tools", "radio_browser", "shopping_list", "todo",
+    "evcc_intg", "wa_bridge", "sleep_as_android", "upnp", "fritzmesh", "abrp", "bluetooth", "yourloops",
 })
 
 # ---------------------------------------------------------------- Auswahl

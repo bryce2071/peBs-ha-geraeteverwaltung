@@ -6,6 +6,7 @@ from __future__ import annotations
 
 import asyncio
 import logging
+import re
 import time
 from typing import Any
 from urllib.parse import unquote
@@ -28,6 +29,7 @@ from .const import (
 )
 
 _LOGGER = logging.getLogger(__name__)
+_TEIL = re.compile(r"\((Volume|USB Disk \d+ Partition)")  # Teile der NAS, keine eigenen Geräte
 _FELDER = "id,title,created,created_date,added,correspondent,document_type"
 
 
@@ -181,13 +183,21 @@ def ha_geraete(hass: HomeAssistant) -> list[dict[str, Any]]:
     """Geräte zum Anfassen aus dem Geräteverzeichnis: ohne Dienste, abgeschaltete und ohne Hersteller/Modell."""
     bereiche = ar.async_get(hass)
     aus = []
-    for g in list(dr.async_get(hass).devices.values()):
+    verzeichnis = dr.async_get(hass).devices
+    # bis Home Assistant 2027.9 noch ein Wörterbuch, danach direkt die Geräte
+    alle = [x if hasattr(x, "id") else verzeichnis[x] for x in verzeichnis]
+    for g in alle:
         if getattr(g, "disabled_by", None) or getattr(g, "entry_type", None):
             continue
         hersteller, modell = logik.txt(getattr(g, "manufacturer", ""), 80), logik.txt(getattr(g, "model", ""), 120)
         if not (hersteller or modell) or hersteller == "peBs":
             continue
-        domains = [e.domain for e in (hass.config_entries.async_get_entry(i) for i in g.config_entries) if e]
+        eintrag = getattr(g, "config_entry_id", None)
+        ids = [eintrag] if eintrag else list(getattr(g, "config_entries", None) or [])
+        domains = [e.domain for e in (hass.config_entries.async_get_entry(i) for i in ids) if e]
+        # Netzwerkgeräte, die nur die FRITZ!Box kennt, sind keine Vorschläge (Wunsch des Nutzers)
+        if modell == "FRITZ!Box Tracked device" or _TEIL.search(logik.txt(g.name)):
+            continue
         if domains and all(d in HA_OHNE or d.startswith("pebs_") for d in domains):
             continue
         area = bereiche.async_get_area(g.area_id) if getattr(g, "area_id", None) else None
@@ -198,7 +208,9 @@ def ha_geraete(hass: HomeAssistant) -> list[dict[str, Any]]:
             "hersteller": hersteller, "modell": modell, "artikelnummer": logik.txt(getattr(g, "model_id", ""), 80),
             "seriennummer": logik.txt(getattr(g, "serial_number", ""), 80),
             "firmware": logik.txt(getattr(g, "sw_version", ""), 60),
-            "web_url": logik.url_sauber(getattr(g, "configuration_url", "")),
+            # Hängt es an einem anderen Gerät (Thermostat an der FRITZ!Box), führt der Link zu dem – nicht hierher
+            "web_url": "" if getattr(g, "via_device_id", None) or "fritzbox" in domains
+            else logik.url_sauber(getattr(g, "configuration_url", "")),
             "standort": logik.txt(getattr(area, "name", ""), 80), "integration": domains[0] if domains else ""})
     return aus
 
