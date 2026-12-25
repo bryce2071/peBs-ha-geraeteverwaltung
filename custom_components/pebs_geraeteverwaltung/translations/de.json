@@ -1,0 +1,240 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "peBs Geräteverwaltung",
+        "description": "Alle Geräte im Haus mit Hersteller, Modell, Seriennummer, Kaufdaten, Handbuch, Netzwerk und Dokumenten. Alles Weitere in der Karte."
+      }
+    },
+    "abort": {
+      "single_instance_allowed": "Ist schon eingerichtet."
+    }
+  },
+  "services": {
+    "daten": {
+      "name": "Daten lesen",
+      "description": "Alles für die Karte (nur Antwort).",
+      "fields": {}
+    },
+    "aktualisieren": {
+      "name": "Aktualisieren",
+      "description": "Home Assistant, FRITZ!Box und Garantieliste neu lesen.",
+      "fields": {}
+    },
+    "geraet": {
+      "name": "Gerät speichern",
+      "description": "Gerät anlegen oder ändern, ausmustern, zurückholen oder löschen.",
+      "fields": {
+        "id": {
+          "name": "Kennung",
+          "description": "Kennung des Geräts (leer = neu)."
+        },
+        "aktion": {
+          "name": "Aktion",
+          "description": "Was getan werden soll."
+        },
+        "name": {
+          "name": "Name",
+          "description": "Name des Geräts."
+        },
+        "bereich": {
+          "name": "Verwendungsbereich",
+          "description": "Wofür das Gerät ist, z. B. PV-Anlage."
+        },
+        "hersteller": {
+          "name": "Hersteller",
+          "description": "Hersteller des Geräts."
+        },
+        "modell": {
+          "name": "Modell",
+          "description": "Modell bzw. Typ."
+        },
+        "seriennummer": {
+          "name": "Seriennummer",
+          "description": "Seriennummer."
+        },
+        "artikelnummer": {
+          "name": "Artikelnummer",
+          "description": "Artikelnummer des Herstellers."
+        },
+        "standort": {
+          "name": "Standort",
+          "description": "Wo das Gerät steht."
+        },
+        "zustand": {
+          "name": "Zustand",
+          "description": "betrieb, reserve, defekt oder reparatur."
+        },
+        "kaufpreis": {
+          "name": "Kaufpreis",
+          "description": "Preis in Euro."
+        },
+        "kaufdatum": {
+          "name": "Kaufdatum",
+          "description": "Tag des Kaufs."
+        },
+        "haendler": {
+          "name": "Lieferant",
+          "description": "Händler bzw. Lieferant."
+        },
+        "garantie_bis": {
+          "name": "Garantie bis",
+          "description": "Ende der Garantie."
+        },
+        "handbuch_url": {
+          "name": "Link zum Handbuch",
+          "description": "Adresse mit http(s)."
+        },
+        "web_url": {
+          "name": "Bedienoberfläche",
+          "description": "Adresse mit http(s), ohne Zugangsdaten."
+        },
+        "ip": {
+          "name": "IP-Adresse",
+          "description": "IPv4 oder IPv6."
+        },
+        "mac": {
+          "name": "MAC-Adresse",
+          "description": "MAC-Adresse."
+        },
+        "firmware": {
+          "name": "Softwareversion",
+          "description": "Softwarestand."
+        },
+        "notiz": {
+          "name": "Notiz",
+          "description": "Freier Text (keine Passwörter)."
+        },
+        "weitere": {
+          "name": "Weitere Angaben",
+          "description": "Liste mit name und wert."
+        }
+      }
+    },
+    "dokument": {
+      "name": "Dokument zuordnen",
+      "description": "Dokument aus Paperless an ein Gerät hängen, lösen oder seine Art ändern.",
+      "fields": {
+        "id": {
+          "name": "Kennung",
+          "description": "Kennung des Geräts (leer = neu)."
+        },
+        "aktion": {
+          "name": "Aktion",
+          "description": "Was getan werden soll."
+        },
+        "paperless_id": {
+          "name": "Paperless-Kennung",
+          "description": "Kennung des Dokuments in Paperless."
+        },
+        "titel": {
+          "name": "Titel",
+          "description": "Titel des Dokuments."
+        },
+        "art": {
+          "name": "Art",
+          "description": "Art des Dokuments."
+        }
+      }
+    },
+    "dokumente_suchen": {
+      "name": "Dokumente suchen",
+      "description": "Passende Dokumente in Paperless suchen (nur Antwort).",
+      "fields": {
+        "id": {
+          "name": "Kennung",
+          "description": "Kennung des Geräts (leer = neu)."
+        },
+        "text": {
+          "name": "Suchtext",
+          "description": "Leer = passend zum Gerät."
+        }
+      }
+    },
+    "vorschlag": {
+      "name": "Vorschlag entscheiden",
+      "description": "Vorschlag übernehmen, verwerfen oder ausgeblendete wieder zeigen.",
+      "fields": {
+        "key": {
+          "name": "Kennung des Vorschlags",
+          "description": "Kennung aus daten."
+        },
+        "aktion": {
+          "name": "Aktion",
+          "description": "Was getan werden soll."
+        },
+        "zu": {
+          "name": "Vorhandenes Gerät",
+          "description": "Vorschlag mit diesem Gerät verknüpfen."
+        }
+      }
+    },
+    "aus_dokument": {
+      "name": "Aus Dokument übernehmen",
+      "description": "Gerät aus den Eckdaten eines Dokuments im peBs Assistenten anlegen oder ergänzen.",
+      "fields": {
+        "dokument": {
+          "name": "Dokument",
+          "description": "Kennung im peBs Assistenten."
+        },
+        "paperless_id": {
+          "name": "Paperless-Kennung",
+          "description": "Kennung des Dokuments in Paperless."
+        },
+        "titel": {
+          "name": "Titel",
+          "description": "Titel des Dokuments."
+        },
+        "art": {
+          "name": "Art",
+          "description": "Art des Dokuments."
+        },
+        "absender": {
+          "name": "Absender",
+          "description": "Absender des Dokuments."
+        },
+        "datum": {
+          "name": "Datum",
+          "description": "Datum des Dokuments."
+        },
+        "eckdaten": {
+          "name": "Eckdaten",
+          "description": "Liste mit name und wert."
+        }
+      }
+    },
+    "einstellungen": {
+      "name": "Einstellungen",
+      "description": "Vorschläge und Sichtbarkeit einstellen.",
+      "fields": {
+        "nur_admins": {
+          "name": "Nur Administratoren",
+          "description": "Andere Benutzer sehen die Geräte nicht."
+        },
+        "aus_ha": {
+          "name": "Vorschläge aus Home Assistant",
+          "description": "Geräte aus Home Assistant vorschlagen."
+        },
+        "aus_fritz": {
+          "name": "Vorschläge aus der FRITZ!Box",
+          "description": "Geräte aus dem Heimnetz vorschlagen."
+        }
+      }
+    },
+    "diagnose": {
+      "name": "Diagnose",
+      "description": "Nur Anzahlen (nur Antwort).",
+      "fields": {}
+    },
+    "verbund_suchen": {
+      "name": "Verbund durchsuchen",
+      "description": "Geräte zu Bezügen anderer peBs-Integrationen (nur Antwort).",
+      "fields": {
+        "bezuege": {
+          "name": "Bezüge",
+          "description": "Liste „art:wert“."
+        }
+      }
+    }
+  }
+}

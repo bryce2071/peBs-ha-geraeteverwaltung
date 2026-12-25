@@ -1,0 +1,15 @@
+{
+  "domain": "pebs_geraeteverwaltung",
+  "name": "peBs Geräteverwaltung",
+  "after_dependencies": ["fritz", "lovelace", "paperless_ngx", "pebs_garantieablaufliste", "person"],
+  "codeowners": ["@bryce2071"],
+  "config_flow": true,
+  "dependencies": ["frontend", "http", "websocket_api"],
+  "documentation": "https://github.com/bryce2071/peBs-ha-geraeteverwaltung",
+  "integration_type": "service",
+  "iot_class": "local_polling",
+  "issue_tracker": "https://github.com/bryce2071/peBs-ha-geraeteverwaltung/issues",
+  "requirements": [],
+  "single_config_entry": true,
+  "version": "1.0.0"
+}

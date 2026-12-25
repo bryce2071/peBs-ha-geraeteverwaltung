@@ -1,0 +1,156 @@
+daten:
+aktualisieren:
+geraet:
+  fields:
+    id:
+      selector:
+        text:
+    aktion:
+      selector:
+        select:
+          options:
+          - speichern
+          - archivieren
+          - zurueckholen
+          - loeschen
+    name:
+      selector:
+        text:
+    bereich:
+      selector:
+        text:
+    hersteller:
+      selector:
+        text:
+    modell:
+      selector:
+        text:
+    seriennummer:
+      selector:
+        text:
+    artikelnummer:
+      selector:
+        text:
+    standort:
+      selector:
+        text:
+    zustand:
+      selector:
+        text:
+    kaufpreis:
+      selector:
+        text:
+    kaufdatum:
+      selector:
+        date:
+    haendler:
+      selector:
+        text:
+    garantie_bis:
+      selector:
+        date:
+    handbuch_url:
+      selector:
+        text:
+    web_url:
+      selector:
+        text:
+    ip:
+      selector:
+        text:
+    mac:
+      selector:
+        text:
+    firmware:
+      selector:
+        text:
+    notiz:
+      selector:
+        text:
+    weitere:
+      selector:
+        object:
+dokument:
+  fields:
+    id:
+      selector:
+        text:
+    aktion:
+      selector:
+        select:
+          options:
+          - dazu
+          - weg
+          - art
+    paperless_id:
+      selector:
+        text:
+    titel:
+      selector:
+        text:
+    art:
+      selector:
+        text:
+dokumente_suchen:
+  fields:
+    id:
+      selector:
+        text:
+    text:
+      selector:
+        text:
+vorschlag:
+  fields:
+    key:
+      selector:
+        text:
+    aktion:
+      selector:
+        select:
+          options:
+          - uebernehmen
+          - verwerfen
+          - wieder
+    zu:
+      selector:
+        text:
+aus_dokument:
+  fields:
+    dokument:
+      selector:
+        text:
+    paperless_id:
+      selector:
+        text:
+    titel:
+      selector:
+        text:
+    art:
+      selector:
+        text:
+    absender:
+      selector:
+        text:
+    datum:
+      selector:
+        date:
+    eckdaten:
+      selector:
+        object:
+einstellungen:
+  fields:
+    nur_admins:
+      selector:
+        boolean:
+    aus_ha:
+      selector:
+        boolean:
+    aus_fritz:
+      selector:
+        boolean:
+diagnose:
+verbund_suchen:
+  fields:
+    bezuege:
+      selector:
+        object:

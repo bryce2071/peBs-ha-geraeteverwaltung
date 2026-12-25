@@ -1,0 +1,240 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "peBs Geräteverwaltung",
+        "description": "All devices in your home with manufacturer, model, serial number, purchase data, manual, network and documents. Everything else is in the card."
+      }
+    },
+    "abort": {
+      "single_instance_allowed": "Already set up."
+    }
+  },
+  "services": {
+    "daten": {
+      "name": "Read data",
+      "description": "Everything for the card (response only).",
+      "fields": {}
+    },
+    "aktualisieren": {
+      "name": "Refresh",
+      "description": "Read all sources again.",
+      "fields": {}
+    },
+    "geraet": {
+      "name": "Save device",
+      "description": "Create, change, archive, restore or delete a device.",
+      "fields": {
+        "id": {
+          "name": "ID",
+          "description": "Device ID (empty = new)."
+        },
+        "aktion": {
+          "name": "Action",
+          "description": "What to do."
+        },
+        "name": {
+          "name": "Name",
+          "description": "Device name."
+        },
+        "bereich": {
+          "name": "Area of use",
+          "description": "What the device is for."
+        },
+        "hersteller": {
+          "name": "Manufacturer",
+          "description": "Manufacturer."
+        },
+        "modell": {
+          "name": "Model",
+          "description": "Model."
+        },
+        "seriennummer": {
+          "name": "Serial number",
+          "description": "Serial number."
+        },
+        "artikelnummer": {
+          "name": "Part number",
+          "description": "Manufacturer part number."
+        },
+        "standort": {
+          "name": "Location",
+          "description": "Where the device is."
+        },
+        "zustand": {
+          "name": "Condition",
+          "description": "betrieb, reserve, defekt or reparatur."
+        },
+        "kaufpreis": {
+          "name": "Price",
+          "description": "Price in euros."
+        },
+        "kaufdatum": {
+          "name": "Purchase date",
+          "description": "Day of purchase."
+        },
+        "haendler": {
+          "name": "Supplier",
+          "description": "Shop or supplier."
+        },
+        "garantie_bis": {
+          "name": "Warranty until",
+          "description": "End of warranty."
+        },
+        "handbuch_url": {
+          "name": "Manual link",
+          "description": "http(s) address."
+        },
+        "web_url": {
+          "name": "Web interface",
+          "description": "http(s) address without credentials."
+        },
+        "ip": {
+          "name": "IP address",
+          "description": "IPv4 or IPv6."
+        },
+        "mac": {
+          "name": "MAC address",
+          "description": "MAC address."
+        },
+        "firmware": {
+          "name": "Software version",
+          "description": "Software version."
+        },
+        "notiz": {
+          "name": "Note",
+          "description": "Free text (no passwords)."
+        },
+        "weitere": {
+          "name": "More details",
+          "description": "List of name and wert."
+        }
+      }
+    },
+    "dokument": {
+      "name": "Attach document",
+      "description": "Attach, detach or classify a Paperless document.",
+      "fields": {
+        "id": {
+          "name": "ID",
+          "description": "Device ID (empty = new)."
+        },
+        "aktion": {
+          "name": "Action",
+          "description": "What to do."
+        },
+        "paperless_id": {
+          "name": "Paperless ID",
+          "description": "Document ID in Paperless."
+        },
+        "titel": {
+          "name": "Title",
+          "description": "Document title."
+        },
+        "art": {
+          "name": "Type",
+          "description": "Document type."
+        }
+      }
+    },
+    "dokumente_suchen": {
+      "name": "Search documents",
+      "description": "Find matching Paperless documents (response only).",
+      "fields": {
+        "id": {
+          "name": "ID",
+          "description": "Device ID (empty = new)."
+        },
+        "text": {
+          "name": "Search text",
+          "description": "Empty = matching the device."
+        }
+      }
+    },
+    "vorschlag": {
+      "name": "Decide suggestion",
+      "description": "Accept, dismiss or restore suggestions.",
+      "fields": {
+        "key": {
+          "name": "Suggestion ID",
+          "description": "ID from daten."
+        },
+        "aktion": {
+          "name": "Action",
+          "description": "What to do."
+        },
+        "zu": {
+          "name": "Existing device",
+          "description": "Link the suggestion to this device."
+        }
+      }
+    },
+    "aus_dokument": {
+      "name": "From document",
+      "description": "Create or complete a device from an assistant document.",
+      "fields": {
+        "dokument": {
+          "name": "Document",
+          "description": "ID in peBs Assistent."
+        },
+        "paperless_id": {
+          "name": "Paperless ID",
+          "description": "Document ID in Paperless."
+        },
+        "titel": {
+          "name": "Title",
+          "description": "Document title."
+        },
+        "art": {
+          "name": "Type",
+          "description": "Document type."
+        },
+        "absender": {
+          "name": "Sender",
+          "description": "Document sender."
+        },
+        "datum": {
+          "name": "Date",
+          "description": "Document date."
+        },
+        "eckdaten": {
+          "name": "Key data",
+          "description": "List of name and wert."
+        }
+      }
+    },
+    "einstellungen": {
+      "name": "Settings",
+      "description": "Suggestions and visibility.",
+      "fields": {
+        "nur_admins": {
+          "name": "Administrators only",
+          "description": "Hide devices from other users."
+        },
+        "aus_ha": {
+          "name": "Suggest from Home Assistant",
+          "description": "Suggest Home Assistant devices."
+        },
+        "aus_fritz": {
+          "name": "Suggest from FRITZ!Box",
+          "description": "Suggest network devices."
+        }
+      }
+    },
+    "diagnose": {
+      "name": "Diagnostics",
+      "description": "Counts only (response only).",
+      "fields": {}
+    },
+    "verbund_suchen": {
+      "name": "Search network",
+      "description": "Devices for references of other peBs integrations (response only).",
+      "fields": {
+        "bezuege": {
+          "name": "References",
+          "description": "List of art:wert."
+        }
+      }
+    }
+  }
+}
