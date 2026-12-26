@@ -1,4 +1,4 @@
-"""peBs Geräteverwaltung – alle Geräte im Haus mit Hersteller, Modell, Seriennummer, Verwendungsbereich, Kaufdaten,
+"""peBs Geräteverwaltung – alle Geräte im Haus mit Hersteller, Modell, Seriennummer, Bereich, Kategorie, Kaufdaten,
 Handbuch, Netzwerkdaten und Dokumenten.
 
 Vorschläge kommen aus Home Assistant (IP-Adresse aus der FRITZ!Box), Geräte auch aus Dokumenten des peBs Assistenten („Als Gerät

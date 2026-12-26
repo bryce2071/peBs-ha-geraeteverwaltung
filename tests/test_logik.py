@@ -193,3 +193,25 @@ def test_gruppe_aufloesen_verschieben_und_beim_anlegen():
     assert not L.gruppe_dienst(sp, {"aktion": "dazu", "id": b, "ids": [x]}, ZEIT)["ok"]
     alt = {k: w for k, w in L.speicher_sauber(sp).items() if not k.startswith("gruppen")}
     assert not any(e["gruppe"] for e in L.speicher_sauber(alt)["geraete"].values())
+
+
+def test_kategorie_auswahl_erweiterbar_und_nur_bei_neuen_geraten():
+    sp = L.speicher_sauber({})
+    gid = L.geraet_setzen(sp, {"name": "Teichpumpe", "kategorie": "Teichtechnik"}, ZEIT)["id"]
+    zwei = L.geraet_setzen(sp, {"name": "S1", "modell": "mss210p", "kategorie": "steckdose"}, ZEIT)["id"]
+    ohne = L.geraet_setzen(sp, {"name": "Steckdose Flur"}, ZEIT)["id"]
+    sp = L.speicher_sauber(sp)
+    assert [sp["geraete"][i]["kategorie"] for i in (gid, zwei, ohne)] == ["Teichtechnik", "steckdose", ""]
+    kat = L.auswerten(sp, [], {}, HEUTE)["kategorien"]
+    assert "Teichtechnik" in kat and "Steckdose" in kat and "steckdose" not in kat and len(kat) == len(set(kat))
+    L.geraet_setzen(sp, {"id": gid, "kategorie": ""}, ZEIT)
+    assert "Teichtechnik" not in L.auswerten(sp, [], {}, HEUTE)["kategorien"]
+
+
+def test_kategorie_raten():
+    for text, soll in (("Comet DECT", "Heizkörperthermostat"), ("mss425f-eu", "Steckdose"), ("lumi.sensor_magnet.aq2", "Kontaktsensor"),
+                       ("lumi.weather", "Temperatur-/Luftfeuchtigkeitssensor"), ("Heißluftfritteuse", "Küchengerät"),
+                       ("Poolunterlage", "Poolartikel"), ("irgendwas", "")):
+        assert L.kategorie_raten(text) == soll, text
+    from custom_components.pebs_geraeteverwaltung.const import KATEGORIEN
+    assert {k for k, _ in L._KATEGORIE} <= set(KATEGORIEN)

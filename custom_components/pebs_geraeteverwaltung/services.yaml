@@ -19,6 +19,9 @@ geraet:
     bereich:
       selector:
         text:
+    kategorie:
+      selector:
+        text:
     hersteller:
       selector:
         text:

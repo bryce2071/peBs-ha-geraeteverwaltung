@@ -4,7 +4,7 @@ from __future__ import annotations
 
 DOMAIN = "pebs_geraeteverwaltung"
 NAME = "peBs Geräteverwaltung"
-VERSION = "2.3.0"
+VERSION = "2.4.0"
 REPO = "https://github.com/bryce2071/peBs-ha-geraeteverwaltung"
 
 SPEICHER_VERSION = 1
@@ -46,6 +46,13 @@ HA_OHNE = frozenset({
 BEREICHE = ("PV-Anlage", "Heizung & Warmwasser", "E-Auto & Wallbox", "Netzwerk & Server", "Smart Home", "Küche",
             "Haushalt", "Unterhaltung", "Computer & Handy", "Werkzeug & Garten", "Aquarium", "Pool", "Gesundheit",
             "Sicherheit", "Sonstiges")
+# Gerätekategorie: was für ein Gerät es ist (Bereich: wofür). Nur der Anfang der Auswahl – eigene Werte kommen dazu.
+KATEGORIEN = ("Aquarientechnik", "Batteriespeicher", "Beleuchtung", "Bewegungsmelder", "Computer & Zubehör", "Drucker",
+              "Fernseher & Streaming", "Gartengerät", "Haushaltsgerät", "Heizgerät", "Heizkörperthermostat",
+              "Kontaktsensor", "Küchengerät", "Ladegerät & Netzteil", "Lautsprecher & Kopfhörer", "Möbel",
+              "Netzwerkgerät", "Poolartikel", "Smarthome-Zentrale", "Smartphone, Tablet & Uhr", "Steckdose",
+              "Stromzähler", "Temperatur-/Luftfeuchtigkeitssensor", "Türklingel & Türschloss", "Wallbox & Ladekabel",
+              "Wechselrichter", "Werkzeug", "Sonstiges")
 ZUSTAENDE = {"betrieb": "in Betrieb", "reserve": "Reserve", "defekt": "defekt", "reparatur": "in Reparatur"}
 DOK_ARTEN = {"handbuch": "Handbuch", "rechnung": "Rechnung / Kassenzettel", "garantie": "Garantiekarte", "typenschild": "Typenschild", "protokoll": "Protokoll",
              "sonst": "Dokument"}

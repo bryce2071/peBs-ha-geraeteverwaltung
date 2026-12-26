@@ -38,8 +38,12 @@
           "description": "Name des Geräts."
         },
         "bereich": {
-          "name": "Verwendungsbereich",
+          "name": "Bereich",
           "description": "Wofür das Gerät ist, z. B. PV-Anlage."
+        },
+        "kategorie": {
+          "name": "Gerätekategorie",
+          "description": "Was für ein Gerät es ist, z. B. Steckdose."
         },
         "hersteller": {
           "name": "Hersteller",

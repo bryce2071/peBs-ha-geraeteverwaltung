@@ -38,8 +38,12 @@
           "description": "Device name."
         },
         "bereich": {
-          "name": "Area of use",
+          "name": "Area",
           "description": "What the device is for."
+        },
+        "kategorie": {
+          "name": "Device category",
+          "description": "What kind of device it is, e.g. smart plug."
         },
         "hersteller": {
           "name": "Manufacturer",

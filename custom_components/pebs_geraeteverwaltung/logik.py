@@ -21,6 +21,7 @@ from .const import (
     DOK_ARTEN,
     GARANTIE_ARTEN,
     GARANTIE_DOKUMENTE,
+    KATEGORIEN,
     MAX_DOKUMENTE,
     MAX_EINTRAEGE,
     MAX_GRUPPEN,
@@ -249,7 +250,7 @@ def rest_text(heute: date, ende: date | None) -> str:
 
 # ---------------------------------------------------------------- Speicher
 
-_TEXTE = {"name": MAX_TEXT, "hersteller": 80, "modell": 120, "artikelnummer": 80, "seriennummer": 80, "bereich": 60,
+_TEXTE = {"name": MAX_TEXT, "hersteller": 80, "modell": 120, "artikelnummer": 80, "seriennummer": 80, "bereich": 60, "kategorie": 60,
           "standort": 80, "haendler": 100, "bestellnummer": 80, "netzname": 80, "firmware": 60, "person": 60,
           "ip": 80, "mac": 40}  # IP- und MAC-Adresse sind freie Felder: keine Prüfung, keine Abfragen (Wunsch des Nutzers)
 _DATEN = {"kaufdatum": "Kaufdatum", "inbetrieb": "In Betrieb seit", "garantie_start": "Garantiestart",
@@ -713,6 +714,44 @@ def bereich_raten(*teile: Any) -> str:
     return next((b for b, muster in _BEREICH if re.search(muster, text)), "")
 
 
+# ---------------------------------------------------------------- Gerätekategorie erraten (nur bei neuen Geräten)
+
+_KATEGORIE = (
+    ("Heizkörperthermostat", r"heizkörper(thermostat|ventil|regler)|smart thermo|comet dect"),
+    ("Kontaktsensor", r"kontaktsensor|(tür|fenster)\S*sensor|(tür|fenster)kontakt|sensor_magnet|door.?sensor|contact sensor"),
+    ("Bewegungsmelder", r"bewegungsmelder|bewegungssensor|präsenz|presence|sensor_motion|\bmotion\b"),
+    ("Temperatur-/Luftfeuchtigkeitssensor", r"luftfeucht|hygrometer|thermometer|lumi\.weather|temperatur\S*sensor|\brh3052\b"),
+    ("Stromzähler", r"stromzähler|stromsensor|smart ?meter|smart energy 250|\b3em\b"),
+    ("Steckdose", r"steckdose|smart plug|smart energy 2[01]0|\bmss\d{3}"),
+    ("Wechselrichter", r"wechselrichter|\bgen24\b"),
+    ("Batteriespeicher", r"battery-box|batteriespeicher|stromspeicher|batterie pv"),
+    ("Wallbox & Ladekabel", r"wallbox|wattpilot|ladestation|typ-?\s?2"),
+    ("Türklingel & Türschloss", r"klingel|doorbell|smart ?lock|türschloss|\bchime\b"),
+    ("Aquarientechnik", r"aquari|\bco2\b"),
+    ("Poolartikel", r"\bpool|skimmer"),
+    ("Smarthome-Zentrale", r"hue bridge|home assistant (yellow|green)|skyconnect"),
+    ("Netzwerkgerät", r"repeater|router|fritz!?box|access ?point|diskstation|\bnas\b"),
+    ("Drucker", r"drucker|printer"),
+    ("Gartengerät", r"rasen|vertikutier|\bgardena\b|mähroboter|heckenschere"),
+    ("Werkzeug", r"schrauber|bohrer|bohrhammer|\bsäge|kompressor|kreuzlinienlaser|ortungsgerät|heißluftgebläse"),
+    ("Küchengerät", r"kühlschrank|gefrier|backofen|kochfeld|geschirrspül|spülmaschine|mikrowelle|kaffeemaschine|dunstabzug|fritteuse|toaster|wasserkocher"),
+    ("Haushaltsgerät", r"waschmaschine|trockner|staubsaug|saugrobot|bügel|ventilator"),
+    ("Beleuchtung", r"\bled\b|led-|lampe|\blamp\b|leuchte|lichtband|lightstrip|glühbirne"),
+    ("Lautsprecher & Kopfhörer", r"lautsprecher|sonos|soundbar|soundcore|airpods|kopfhörer"),
+    ("Fernseher & Streaming", r"fernseher|chromecast|fire ?tv|apple tv|bravia"),
+    ("Heizgerät", r"wärmepumpe|konvektor|heizlüfter|heizstab"),
+    ("Ladegerät & Netzteil", r"ladegerät|netzteil"),
+    ("Computer & Zubehör", r"laptop|notebook|raspberry|\bssd\b|microsd|\bddr\d|keyboard|tastatur|monitor"),
+    ("Smartphone, Tablet & Uhr", r"smartphone|iphone|ipad|galaxy|pixel \d"),
+    ("Möbel", r"schrank|korpus|einlegeboden|matratze|regal|sofa"),
+)
+
+
+def kategorie_raten(*teile: Any) -> str:
+    text = " ".join(txt(t, 300) for t in teile).lower()
+    return next((k for k, muster in _KATEGORIE if re.search(muster, text)), "")
+
+
 # ---------------------------------------------------------------- Angaben eines Dokuments (peBs Assistent)
 
 _FELD = (
@@ -779,6 +818,7 @@ def aus_dokument(d: dict[str, Any]) -> dict[str, Any]:
         n = w["name"]
         w["modell"] = n[len(h):].strip() if h and n.lower().startswith(f"{h.lower()} ") else ""
     w["bereich"] = bereich_raten(w["name"], w.get("hersteller"), w.get("modell"), titel, d.get("zusammenfassung"))
+    w["kategorie"] = kategorie_raten(w["name"], w.get("modell"), titel)
     w["weitere"] = weitere
     return {k: v for k, v in w.items() if not leer(v)}
 
@@ -835,7 +875,8 @@ def vorschlaege_bilden(sp: dict[str, Any], ha: list[dict[str, Any]], netz: dict[
         macs = g.get("macs") or []
         n = next((netz[m] for m in macs if m in netz), {})
         w.update(mac=macs[0] if macs else "", ip=n.get("ip") or ip_aus_url(w["web_url"]), netzname=n.get("name") or "",
-                 bereich=bereich_raten(w["name"], w["hersteller"], w["modell"], g.get("integration")))
+                 bereich=bereich_raten(w["name"], w["hersteller"], w["modell"], g.get("integration")),
+                 kategorie=kategorie_raten(w["name"], w["modell"]))
         gleich = nach_sn.get(nummer(w["seriennummer"]), "") if w["seriennummer"] else ""
         sicher = bool(gleich)
         if not gleich:  # sonst ähnlicher Name: nur vorauswählen, der Nutzer entscheidet
@@ -974,6 +1015,8 @@ def garantie_speichern(sp: dict[str, Any], d: dict[str, Any], zeit: str) -> dict
         e.update(werte)
         if not e.get("bereich"):
             e["bereich"] = bereich_raten(e["name"], e["hersteller"], e["modell"])
+        if alt is None:
+            e["kategorie"] = kategorie_raten(e["name"], e["modell"])
         if "belege" in x:
             belege = [{**b, "art": "rechnung"} for b in x["belege"] or [] if isinstance(b, dict)]
             ids = {b.get("paperless_id") for b in belege}
@@ -1021,11 +1064,14 @@ def auswerten(sp: dict[str, Any], ha: list[dict[str, Any]], netz: dict[str, dict
         return len({x["gruppe"] or x["id"] for x in teile})
 
     benutzt = {x["bereich"] for x in liste if x["bereich"]}
+    # eigene Kategorien stehen in der Auswahl, solange ein Gerät sie hat; andere Schreibweise zählt nicht als neu
+    kategorien = {k.casefold(): k for k in (*(x["kategorie"] for x in liste if x["kategorie"]), *KATEGORIEN)}
     vorschlaege = vorschlaege_bilden(sp, ha, netz)
     return {
         "geraete": liste, "vorschlaege": vorschlaege, "gruppen": gruppen_auswerten(sp, liste),
         "gruppen_vorschlaege": gruppen_vorschlagen(sp, liste),
         "bereiche": [*BEREICHE, *sorted(benutzt - set(BEREICHE), key=str.casefold)],
+        "kategorien": sorted(kategorien.values(), key=str.casefold),
         "standorte": sorted({x["standort"] for x in liste if x["standort"]} | {g["standort"] for g in ha if g.get(
             "standort")}, key=str.casefold),
         "zaehler": {
