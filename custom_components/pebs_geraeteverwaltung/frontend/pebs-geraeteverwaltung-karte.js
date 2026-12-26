@@ -13,7 +13,7 @@
  */
 (() => {
   const TAG = "pebs-geraeteverwaltung-karte";
-  const VERSION = "2.8.0";
+  const VERSION = "2.9.0";
   if (customElements.get(TAG)) return;
   const DOMAIN = "pebs_geraeteverwaltung";
   const HERKUNFT = "peBs Geräteverwaltung";
@@ -168,6 +168,8 @@
     .dauer { display:flex; gap:6px; }
     .dauer input { flex:1 1 60px; min-width:0; }
     .dauer select { flex:0 1 96px; }
+    .feld label.haken { display:flex; font-size:.84rem; margin:0 0 4px; color:var(--primary-text-color); }
+    .feld label.haken input { width:auto; flex:none; }
     label.haken { display:flex; gap:6px; align-items:center; font-size:.84rem; margin:6px 0; cursor:pointer; color:var(--primary-text-color); }
     .hinweis { border-left:4px solid var(--primary-color); padding:8px 10px; margin:8px 0; border-radius:8px; background:var(--secondary-background-color, rgba(127,127,127,.06)); font-size:.86rem; display:flex; gap:8px; align-items:flex-start; }
     .hinweis > ha-icon { --mdc-icon-size:20px; color:var(--primary-color); flex:none; margin-top:1px; }
@@ -2927,14 +2929,23 @@
     _aenderung(e) {
       const el = e.target;
       if (this._form && el.dataset.f) {
-        this._form.werte[el.dataset.f] = el.value;
+        const name = el.dataset.f === "name";
+        if (!name || el.value !== this._titelFeld()) this._form.werte[el.dataset.f] = el.value;
+        else if (e.type === "input") this._form.werte.name = el.value;
+        if (name && e.type === "input") this._form.auto = !el.value.trim(); // selbst getippt: eigener Name; geleert: wieder automatisch
         if (e.type === "input") this._preisRechnen(el.dataset.f);
-        if (el.dataset.f !== "name" || e.type === "change") this._nameVorgabe(); // beim Tippen im Namen nicht dazwischenfunken
-        else { const v = this.shadowRoot.querySelector("[data-titel]"); if (v) v.textContent = this._titelText(); }
+        this._titelZeigen(!name || e.type === "change"); // beim Tippen im Namen nicht dazwischenfunken
         const b = this.shadowRoot.querySelector("[data-berechnet]");
         if (b) b.textContent = this._endeText(this._form.werte);
         const s = this.shadowRoot.querySelector("[data-stueck]");
         if (s) s.textContent = this._stueckText(this._form.werte);
+        return;
+      }
+      if (this._form && el.dataset.auto !== undefined) {
+        if (e.type !== "change") return;
+        if (!el.checked && !this._form.werte.name.trim()) this._form.werte.name = this._titelVorgabe(); // als Anfang zum Weiterschreiben
+        this._form.auto = el.checked;
+        this._titelZeigen();
         return;
       }
       if (this._mehr && el.dataset.m) { this._mehr.werte[el.dataset.m] = el.value; return; }
@@ -3015,7 +3026,7 @@
     _liste(archiv) {
       return (this._d.geraete || []).filter((x) => !!x.archiviert === archiv)
         .filter((x) => !this._nur || archiv || (this._nur === "garantie" ? ["aktiv", "bald"].includes(x.garantie.stand) : this._nur === "bald" ? x.garantie.stand === "bald" : this._nur === "defekt" ? x.zustand === "defekt" || x.zustand === "reparatur" : x.fehlt.length))
-        .filter((x) => this._passt([x.name, this._gruppe(x.gruppe)?.name, x.hersteller, x.modell, x.artikelnummer, x.seriennummer, x.bereich, x.kategorie, x.standort, x.haendler, x.bestellnummer, x.ip, x.mac, x.netzname, x.notiz, x.person, ...x.weitere.map((w) => `${w.name} ${w.wert}`), ...x.dokumente.map((d) => d.titel)]));
+        .filter((x) => this._passt([x.name, x.anzeige, this._gruppe(x.gruppe)?.name, x.hersteller, x.modell, x.artikelnummer, x.seriennummer, x.bereich, x.kategorie, x.standort, x.haendler, x.bestellnummer, x.ip, x.mac, x.netzname, x.notiz, x.person, ...x.weitere.map((w) => `${w.name} ${w.wert}`), ...x.dokumente.map((d) => d.titel)]));
     }
 
     // ------------------------------------------------------------------ Darstellen
@@ -3086,7 +3097,7 @@
       for (const x of liste) {
         const g = this._gruppe(x.gruppe);
         if (g && gruppen.has(g.id)) { gruppen.get(g.id).teile.push(x); continue; }
-        const e = g ? { name: g.name, g, teile: [x] } : { name: x.name, x };
+        const e = g ? { name: g.name, g, teile: [x] } : { name: x.anzeige, x };
         if (g) gruppen.set(g.id, e);
         const b = (g ? g.bereich : x.bereich) || "Ohne Bereich";
         if (!bereiche.has(b)) bereiche.set(b, []);
@@ -3127,7 +3138,8 @@
           ${n ? `<button class="k mini" data-aktion="wahlLeeren">Auswahl leeren</button><button class="k mini haupt" data-aktion="mehrHin"><ha-icon icon="mdi:pencil-outline"></ha-icon>Ändern</button>` : ""}<button class="k mini" data-aktion="mehr"><ha-icon icon="mdi:close"></ha-icon>Fertig</button></div>
         <div class="form"><h4><ha-icon icon="mdi:checkbox-multiple-marked-outline"></ha-icon>Für alle ausgewählten Geräte setzen</h4>
           <div class="feld"><label><span>Bereich</span><input data-m="bereich" data-fokus="m:bereich" maxlength="60" value="${esc(m.werte.bereich)}" placeholder="nicht ändern" list="pebs-gv-m-bereiche"></label>${this._katHtml()}
-          <label><span>Zustand</span><select data-m="zustand">${Object.entries(zustaende).map(([k, t]) => `<option value="${k}"${m.werte.zustand === k ? " selected" : ""}>${esc(t)}</option>`).join("")}</select></label></div>
+          <label><span>Zustand</span><select data-m="zustand">${Object.entries(zustaende).map(([k, t]) => `<option value="${k}"${m.werte.zustand === k ? " selected" : ""}>${esc(t)}</option>`).join("")}</select></label>
+          <label><span>Überschrift</span><select data-m="titel_auto">${[["", "nicht ändern"], ["ja", "automatisch (Kategorie Hersteller Modell)"], ["nein", "eigener Name"]].map(([k, t]) => `<option value="${k}"${m.werte.titel_auto === k ? " selected" : ""}>${t}</option>`).join("")}</select></label></div>
           <datalist id="pebs-gv-m-bereiche">${(this._d.bereiche || []).map((b) => `<option value="${esc(b)}">`).join("")}</datalist>
           <div class="knoepfe"><button class="k haupt" data-aktion="mehrSpeichern" ${n ? "" : "disabled"}><ha-icon icon="mdi:content-save-outline"></ha-icon>${n ? `Auf ${n} ${n === 1 ? "Gerät" : "Geräte"} anwenden` : "Erst Geräte antippen"}</button></div></div>`;
     }
@@ -3188,7 +3200,7 @@
     _gruppeWahlHtml() {
       const f = this._gf;
       const rang = (x) => (f.oben.has(x.id) ? 0 : f.nummern.has(x.bestellnummer) ? 1 : 2);
-      return (this._d.geraete || []).filter((x) => (!x.archiviert || f.ids.has(x.id)) && this._passt([x.name, x.hersteller, x.modell, x.bereich, x.kategorie, x.standort, x.haendler, x.bestellnummer, x.seriennummer], f.text))
+      return (this._d.geraete || []).filter((x) => (!x.archiviert || f.ids.has(x.id)) && this._passt([x.name, x.anzeige, x.hersteller, x.modell, x.bereich, x.kategorie, x.standort, x.haendler, x.bestellnummer, x.seriennummer], f.text))
         .sort((a, b) => rang(a) - rang(b)).map((x) => { const g = this._gruppe(x.gruppe); return `<label class="gf-teil"><input type="checkbox" data-gf="${esc(x.id)}" ${f.ids.has(x.id) ? "checked" : ""}><span><b>${esc(anzahlVor(x) + x.anzeige)}</b><span class="klein">${esc([x.haendler, x.kaufdatum && datum(x.kaufdatum), x.bereich, x.standort, g && g.id !== f.id ? `jetzt in „${g.name}“` : ""].filter(Boolean).join(" · "))}</span></span></label>`; }).join("") || `<div class="klein" style="padding:8px">Kein Gerät gefunden.</div>`;
     }
 
@@ -3196,7 +3208,7 @@
       const auf = this._offen.has(x.id) && !this._mehr;
       const gew = !!this._mehr?.ids.has(x.id);
       const hm = [x.hersteller, x.modell].filter(Boolean).join(" ");
-      const unter = [hm && !x.name.toLowerCase().includes(hm.toLowerCase()) ? hm : "", x.standort, x.haendler, packungText(x), x.seriennummer ? `SN ${x.seriennummer}` : "", x.ip].filter(Boolean).join(" · ");
+      const unter = [hm && !x.anzeige.toLowerCase().includes(hm.toLowerCase()) ? hm : "", x.standort, x.haendler, packungText(x), x.seriennummer ? `SN ${x.seriennummer}` : "", x.ip].filter(Boolean).join(" · ");
       const g = x.garantie;
       const marken = [this._eben === x.id ? `<span class="marke gruen">✓ gespeichert</span>` : "", x.archiviert ? `<span class="marke">ausgemustert</span>` : x.zustand !== "betrieb" ? `<span class="marke ${x.zustand === "reserve" ? "blau" : "rot"}">${esc(x.zustand_text)}</span>` : "",
         ["aktiv", "bald"].includes(g.stand) ? `<span class="marke ${g.stand === "bald" ? "orange" : "gruen"}">Garantie bis ${esc(datum(g.ende))}</span>` : g.stand === "abgelaufen" ? `<span class="marke">Garantie abgelaufen</span>` : "",
@@ -3222,7 +3234,7 @@
       const wgId = `geraet:${x.id}`;
       return `<div class="details">
         ${links ? `<div class="knoepfe" style="gap:12px;margin:2px 0 6px">${links}</div>` : ""}
-        ${gruppe("Gerät", "mdi:devices", [x.anzeige !== x.name ? z("Originaltitel", x.name, { breit: true }) : "", z("Hersteller", x.hersteller), z("Modell", x.modell, { kopier: true }), z("Seriennummer", x.seriennummer, { kopier: true }), z("Artikelnummer", x.artikelnummer, { kopier: true }), z("Bereich", x.bereich), z("Gerätekategorie", x.kategorie), z("Standort", x.standort), z("Für", x.person), z("Zustand", x.zustand_text), z("In Betrieb seit", x.inbetrieb && datum(x.inbetrieb)), z("Notiz", x.notiz, { breit: true })])}
+        ${gruppe("Gerät", "mdi:devices", [x.anzeige !== x.name ? z(x.titel_auto ? "Eigener Name / Originaltitel" : "Originaltitel", x.name, { breit: true }) : "", z("Hersteller", x.hersteller), z("Modell", x.modell, { kopier: true }), z("Seriennummer", x.seriennummer, { kopier: true }), z("Artikelnummer", x.artikelnummer, { kopier: true }), z("Bereich", x.bereich), z("Gerätekategorie", x.kategorie), z("Standort", x.standort), z("Für", x.person), z("Zustand", x.zustand_text), z("In Betrieb seit", x.inbetrieb && datum(x.inbetrieb)), z("Notiz", x.notiz, { breit: true })])}
         ${gruppe("Kauf", "mdi:cart-outline", [z("Anzahl", x.packung > 1 ? this._packungen(x) : x.menge > 1 || ok(x.kaufpreis) || x.kaufdatum ? String(x.menge || 1) : ""), x.menge > 1 && ok(x.kaufpreis) ? z("Einzelpreis", `${eur(x.kaufpreis / x.menge)}${x.packung > 1 ? " je Packung" : ""}`) : "", x.packung > 1 && ok(x.kaufpreis) ? z("Stückpreis", eur(x.kaufpreis / x.stueck)) : "", z(x.menge > 1 ? "Gesamtpreis" : "Kaufpreis", ok(x.kaufpreis) ? eur(x.kaufpreis) : ""), z("Kaufdatum", x.kaufdatum && datum(x.kaufdatum)), z("Lieferant", x.haendler), z("Bestellnummer", x.bestellnummer, { kopier: true })])}
         ${gruppe("Garantie", "mdi:shield-check-outline", g.in_liste ? [z("Garantieende", g.ende ? datum(g.ende) : "fehlt – Dauer oder Ende eintragen", { zusatz: g.ende ? (x.garantie_bis ? "(eingetragen)" : "(berechnet)") : "" }), z("Restzeit", g.rest_text), z("Garantiedauer", g.dauer_text), z("Garantiestart", x.garantie_start && datum(x.garantie_start)), z("Art", g.ende ? g.art_text : ""), z("Garantiefall", x.fall ? [x.fall.datum ? `am ${datum(x.fall.datum)}` : "", x.fall.notiz].filter(Boolean).join(": ") : "", { breit: true })] : [])}
         ${gruppe("Netzwerk & Software", "mdi:lan", [z("IP-Adresse", x.ip, { kopier: true }), z("Netzwerkname", x.netzname), z("MAC-Adresse", x.mac, { kopier: true }), z("Softwareversion", x.firmware || x.firmware_ha, { zusatz: x.firmware && x.firmware_ha && x.firmware !== x.firmware_ha ? `(in Home Assistant: ${x.firmware_ha})` : "" })])}
@@ -3234,8 +3246,8 @@
           ${this._gruppe(x.gruppe) ? `<button class="k" data-aktion="grHeraus|${esc(x.id)}" title="Das Gerät bleibt und steht wieder einzeln in der Liste"><ha-icon icon="mdi:link-variant-off"></ha-icon>Aus Gruppe nehmen</button>` : x.archiviert ? "" : `<button class="k" data-aktion="grNeu|${esc(x.id)}" title="Mit anderen Geräten als ein Teil zeigen"><ha-icon icon="mdi:package-variant-closed-plus"></ha-icon>Zu Gruppe …</button>`}
           <button class="k rot" data-aktion="frage|${esc(x.id)}"><ha-icon icon="mdi:delete-outline"></ha-icon>Löschen</button></div>
         ${this._gf && !this._gf.id && this._gf.bei === x.id ? this._gruppeFormHtml() : ""}
-        ${this._frage === x.id ? `<div class="frage"><b>„${esc(x.name)}“ löschen?</b><div class="klein">Alle Angaben hier sind danach weg. Dokumente bleiben in Paperless. Für Geräte, die du nicht mehr hast, gibt es „Ausmustern“.</div><div class="knoepfe"><button class="k rot-voll" data-aktion="geraet|${esc(x.id)}|loeschen">Löschen</button><button class="k" data-aktion="frage|">Abbrechen</button></div></div>` : ""}
-        ${PebsWeitergeben.knoepfe(this, { id: wgId, titel: `Gerät: ${x.name}`, text, quelle: HERKUNFT, tags: ["Geräte"], aufgabe: x.name, fragen: true }, { kompakt: true })}
+        ${this._frage === x.id ? `<div class="frage"><b>„${esc(x.anzeige)}“ löschen?</b><div class="klein">Alle Angaben hier sind danach weg. Dokumente bleiben in Paperless. Für Geräte, die du nicht mehr hast, gibt es „Ausmustern“.</div><div class="knoepfe"><button class="k rot-voll" data-aktion="geraet|${esc(x.id)}|loeschen">Löschen</button><button class="k" data-aktion="frage|">Abbrechen</button></div></div>` : ""}
+        ${PebsWeitergeben.knoepfe(this, { id: wgId, titel: `Gerät: ${x.anzeige}`, text, quelle: HERKUNFT, tags: ["Geräte"], aufgabe: x.anzeige, fragen: true }, { kompakt: true })}
         ${PebsVerbund.html(this, { herkunft: DOMAIN, id: x.id, schluessel: PebsWeitergeben.schluessel({ quelle: HERKUNFT, id: wgId }), bezuege: this._bezuege(x) })}
       </div>`;
     }
@@ -3243,31 +3255,36 @@
     // „2 Packungen à 3 = 6 Stück“
     _packungen(x) { return `${x.menge} ${x.menge > 1 ? "Packungen" : "Packung"} à ${x.packung} = ${x.stueck} Stück`; }
 
-    // Neues Gerät: Der Name entsteht aus Gerätekategorie, Hersteller und Modell, bis man selbst einen eintippt. Leert man
-    // das Feld, gilt wieder die Vorgabe. Die Anzahl steht nicht im Namen, die Liste setzt sie davor.
-    _nameVorgabe() {
-      const f = this._form;
-      if (!f || f.id) return;
-      const w = f.werte;
-      if (!w.name.trim() || w.name === f.vorgabe) {
-        const t = (s) => String(s || "").trim();
-        const h = t(w.hersteller);
-        const m = t(w.modell);
-        f.vorgabe = [t(w.kategorie), m.toLowerCase().startsWith(h.toLowerCase()) && m ? "" : h, m].filter(Boolean).join(" ").slice(0, 160);
-        w.name = f.vorgabe;
-        const el = this.shadowRoot.querySelector('[data-f="name"]');
-        if (el && el.value !== w.name) el.value = w.name;
-      }
-      const s = this.shadowRoot.querySelector("[data-titel]");
-      if (s) s.textContent = this._titelText();
+    // Überschrift automatisch: Das Namensfeld zeigt „Kategorie Hersteller Modell“ und folgt jeder Änderung. Der eigene Name
+    // (werte.name) bleibt unberührt im Hintergrund. Wer ins Feld tippt, schaltet auf den eigenen Namen um.
+    _titelVorgabe() {
+      const t = (s) => String(s || "").trim();
+      const w = this._form.werte;
+      const m = t(w.modell);
+      const h = m && m.toLowerCase().startsWith(t(w.hersteller).toLowerCase()) ? "" : t(w.hersteller);
+      return [t(w.kategorie), h, m].filter(Boolean).join(" ").slice(0, 160);
     }
 
+    _titelFeld() { return (this._form.auto && this._titelVorgabe()) || this._form.werte.name; }
+
     _titelText() {
-      const w = this._form.werte;
-      if (!w.name.trim()) return "Vorgabe: Gerätekategorie Hersteller Modell – die Anzahl setzt die Liste davor";
+      const f = this._form;
       const zahl = (t) => { const n = String(t || "").trim() ? zahlLesen(t) : 1; return Number.isInteger(n) && n > 0 ? n : 1; };
-      const n = zahl(w.menge) * zahl(w.packung);
-      return `In der Liste: ${n > 1 ? `${n}${NB}×${NB}` : ""}${w.name.trim()}`;
+      const n = zahl(f.werte.menge) * zahl(f.werte.packung);
+      const titel = this._titelFeld().trim();
+      const eigen = f.werte.name.trim();
+      return [titel ? `In der Liste: ${n > 1 ? `${n}${NB}×${NB}` : ""}${titel}` : "Entsteht aus Gerätekategorie, Hersteller und Modell",
+        f.auto && eigen && eigen !== titel ? `eigener Name bleibt gespeichert: ${eigen}` : ""].filter(Boolean).join(" · ");
+    }
+
+    _titelZeigen(feld = true) {
+      const wurzel = this.shadowRoot;
+      const el = wurzel.querySelector('[data-f="name"]');
+      if (feld && el && el.value !== this._titelFeld()) el.value = this._titelFeld();
+      const s = wurzel.querySelector("[data-titel]");
+      if (s) s.textContent = this._titelText();
+      const h = wurzel.querySelector("[data-auto]");
+      if (h) h.checked = this._form.auto;
     }
 
     // Unter dem Feld „Stück je Packung“ beim Tippen: Stückzahl und Stückpreis
@@ -3327,7 +3344,7 @@
     _zuKnopfHtml(v) {
       const x = this._zuGewaehlt(v);
       const auf = this._zuAuf?.key === v.key;
-      return `<button class="k mini zu-knopf" data-aktion="zuAuf" data-key="${esc(v.key)}" aria-expanded="${auf}" title="Mit vorhandenem Gerät verknüpfen"><span>${x ? esc(x.name) : "Gehört zu …"}</span><ha-icon icon="${auf ? "mdi:chevron-up" : "mdi:chevron-down"}"></ha-icon></button><button class="k mini" data-aktion="vorschlag|verknuepfen" data-key="${esc(v.key)}"><ha-icon icon="mdi:link-variant"></ha-icon>Verknüpfen</button>`;
+      return `<button class="k mini zu-knopf" data-aktion="zuAuf" data-key="${esc(v.key)}" aria-expanded="${auf}" title="Mit vorhandenem Gerät verknüpfen"><span>${x ? esc(x.anzeige) : "Gehört zu …"}</span><ha-icon icon="${auf ? "mdi:chevron-up" : "mdi:chevron-down"}"></ha-icon></button><button class="k mini" data-aktion="vorschlag|verknuepfen" data-key="${esc(v.key)}"><ha-icon icon="mdi:link-variant"></ha-icon>Verknüpfen</button>`;
     }
 
     _zuListeHtml(v, geraete) {
@@ -3335,19 +3352,19 @@
     }
 
     _zuTreffer(geraete) {
-      return geraete.filter((x) => this._passt([x.name, x.hersteller, x.modell, x.artikelnummer, x.seriennummer, x.bereich, x.kategorie, x.standort, x.ip, x.person], this._zuAuf.text));
+      return geraete.filter((x) => this._passt([x.name, x.anzeige, x.hersteller, x.modell, x.artikelnummer, x.seriennummer, x.bereich, x.kategorie, x.standort, x.ip, x.person], this._zuAuf.text));
     }
 
     _zuTrefferHtml(v, geraete) {
       const wahl = this._zuGewaehlt(v)?.id;
-      return this._zuTreffer(geraete).map((x) => `<button class="zu-treffer ${x.id === wahl ? "an" : ""}" data-aktion="zuWahl|${esc(x.id)}" data-key="${esc(v.key)}"><b>${esc(x.name)}</b><span class="klein">${esc([[x.hersteller, x.modell].filter(Boolean).join(" "), x.bereich, x.standort].filter(Boolean).join(" · "))}</span></button>`).join("") || `<div class="klein" style="padding:8px">Kein Gerät gefunden.</div>`;
+      return this._zuTreffer(geraete).map((x) => `<button class="zu-treffer ${x.id === wahl ? "an" : ""}" data-aktion="zuWahl|${esc(x.id)}" data-key="${esc(v.key)}"><b>${esc(x.anzeige)}</b><span class="klein">${esc([[x.hersteller, x.modell].filter(Boolean).join(" "), x.bereich, x.standort].filter(Boolean).join(" · "))}</span></button>`).join("") || `<div class="klein" style="padding:8px">Kein Gerät gefunden.</div>`;
     }
 
     // ------------------------------------------------------------------ Formular
     _formVon(x) {
       const werte = { zustand: x?.zustand || "betrieb", notiz: x?.notiz || "", garantie_art: x?.garantie_art || "garantie" };
       for (const [, , felder] of FORM) for (const [f] of felder) werte[f] = x ? (f === "kaufpreis" || f === "einzelpreis" ? (ok(x.kaufpreis) ? zahlF(x.kaufpreis / (f === "einzelpreis" ? x.menge || 1 : 1)).replace(/\./g, "") : "") : f === "fall_datum" ? x.fall?.datum || "" : f === "fall_notiz" ? x.fall?.notiz || "" : String(x[f] || "")) : "";
-      return { id: x?.id || "", werte, weitere: (x?.weitere || []).map((w) => ({ ...w })) };
+      return { id: x?.id || "", auto: x ? !!x.titel_auto : true, werte, weitere: (x?.weitere || []).map((w) => ({ ...w })) };
     }
 
     _formHtml() {
@@ -3359,9 +3376,9 @@
       // IP-Adressen aus der FRITZ!Box als Auswahl beim Tippen (Adresse mit Gerätenamen) – nichts wird geprüft
       const netz = (this._d.netz || []).map((n) => `<option value="${esc(n.ip)}" label="${esc(n.name)}">`).join("");
       const wahl = (k, werte) => `<select data-f="${k}">${Object.entries(werte).map(([a, n]) => `<option value="${a}"${f.werte[k] === a ? " selected" : ""}>${esc(n)}</option>`).join("")}</select>`;
-      const unten = { name: f.id ? "" : `<small data-titel>${esc(this._titelText())}</small>`, packung: `<small data-stueck>${esc(this._stueckText(f.werte))}</small>`, garantie_bis: `<small data-berechnet>${esc(this._endeText(f.werte))}</small>`, ip: netz ? "<small>Adressen aus der FRITZ!Box erscheinen als Auswahl</small>" : "" };
+      const unten = { name: `<small data-titel>${esc(this._titelText())}</small>`, packung: `<small data-stueck>${esc(this._stueckText(f.werte))}</small>`, garantie_bis: `<small data-berechnet>${esc(this._endeText(f.werte))}</small>`, ip: netz ? "<small>Adressen aus der FRITZ!Box erscheinen als Auswahl</small>" : "" };
       return `<div class="form" data-form data-anker="form"><h4><ha-icon icon="${f.id ? "mdi:pencil-outline" : "mdi:plus"}"></ha-icon>${f.id ? "Gerät bearbeiten" : "Neues Gerät"}</h4>
-        ${FORM.map(([titel, icon, felder]) => `<h4 style="margin-top:12px"><ha-icon icon="${icon}"></ha-icon>${titel}</h4><div class="feld">${felder.map(([k, n, attr = "", liste]) => k === "kategorie" ? this._katHtml() : `<label class="${["name", "handbuch_url", "web_url", "fall_notiz"].includes(k) ? "breit" : ""}"><span>${n}</span><input data-f="${k}" data-fokus="f:${k}" value="${esc(f.werte[k] ?? "")}" ${attr} ${liste ? `list="pebs-gv-${liste}"` : ""}>${unten[k] || ""}</label>`).join("")}${titel === "Gerät" ? `<label><span>Zustand</span>${wahl("zustand", this._d.zustaende)}</label>` : titel === "Garantie" ? `<label><span>Art</span>${wahl("garantie_art", this._d.garantie_arten)}</label>` : ""}</div>`).join("")}
+        ${FORM.map(([titel, icon, felder]) => `<h4 style="margin-top:12px"><ha-icon icon="${icon}"></ha-icon>${titel}</h4><div class="feld">${felder.map(([k, n, attr = "", liste]) => k === "kategorie" ? this._katHtml() : `<label class="${["name", "handbuch_url", "web_url", "fall_notiz"].includes(k) ? "breit" : ""}"><span>${n}</span><input data-f="${k}" data-fokus="f:${k}" value="${esc(k === "name" ? this._titelFeld() : f.werte[k] ?? "")}" ${attr} ${liste ? `list="pebs-gv-${liste}"` : ""}>${unten[k] || ""}</label>${k === "name" ? `<label class="haken breit"><input type="checkbox" data-auto ${f.auto ? "checked" : ""}> Überschrift automatisch aktualisieren (Gerätekategorie Hersteller Modell)</label>` : ""}`).join("")}${titel === "Gerät" ? `<label><span>Zustand</span>${wahl("zustand", this._d.zustaende)}</label>` : titel === "Garantie" ? `<label><span>Art</span>${wahl("garantie_art", this._d.garantie_arten)}</label>` : ""}</div>`).join("")}
         <h4 style="margin-top:12px"><ha-icon icon="mdi:format-list-bulleted"></ha-icon>Weitere Angaben</h4>
         ${f.weitere.map((w, i) => `<div class="paar"><input data-w="${i}|name" data-fokus="w:${i}n" value="${esc(w.name)}" placeholder="z. B. Nennleistung" aria-label="Bezeichnung"><input data-w="${i}|wert" data-fokus="w:${i}w" value="${esc(w.wert)}" placeholder="Wert" aria-label="Wert"></div>`).join("")}
         <div class="knoepfe"><button class="k mini" data-aktion="weitere"><ha-icon icon="mdi:plus"></ha-icon>Angabe hinzufügen</button></div>
@@ -3429,10 +3446,11 @@
       return this._hilfe("allgemein", "Wichtig zu wissen", [
         "<b>Was hier steht:</b> jedes Gerät mit Hersteller, Modell, Serien- und Artikelnummer, Bereich, Gerätekategorie, Standort, Kaufdaten, Garantie, Handbuch, Netzwerkdaten und Dokumenten – gruppiert nach Bereich. Ein Tipp auf die Überschrift klappt den Bereich zu.",
         "<b>Angaben am Gerät (neu in 2.2):</b> Aufgeklappt steht jede Angabe in einem eigenen Kästchen – oben klein, was es ist, direkt darunter kräftig der Wert. Der farbige Strich links trennt die Angaben voneinander.",
-        "<b>Neues Gerät:</b> mit <b>+</b> oben. Pflicht ist nur der Name. <b>Namensvorgabe (neu in 2.8):</b> Er entsteht von selbst aus Gerätekategorie, Hersteller und Modell, z. B. „Steckdose Meross mss210p“, bis du selbst etwas eintippst; leerst du das Feld, gilt wieder die Vorgabe. Die Anzahl steht in der Liste davor („4 × …“) und passt sich an, wenn du sie änderst. Was in kein Feld passt (Nennleistung, Netzeinstellung …), kommt unter „Weitere Angaben“.",
+        "<b>Neues Gerät:</b> mit <b>+</b> oben. Pflicht ist nur der Name. Was in kein Feld passt (Nennleistung, Netzeinstellung …), kommt unter „Weitere Angaben“.",
         "<b>Bereich und Gerätekategorie (neu in 2.4):</b> „Bereich“ (früher „Verwendungsbereich“) sagt, wofür das Gerät ist, die „Gerätekategorie“, was es ist – z. B. Steckdose, Kontaktsensor oder Poolartikel. Beim Bearbeiten öffnet ein Tipp auf die Kategorie eine Liste mit Suchfeld. Fehlt etwas, tippe den neuen Namen ein und wähle „… neu anlegen“ – nach dem Speichern steht er bei allen Geräten zur Auswahl, solange mindestens ein Gerät ihn hat. Bei neuen Geräten aus Vorschlägen und Dokumenten wird die Kategorie vorausgefüllt, wenn sie am Namen oder Modell zu erkennen ist. Die Suche oben findet auch Kategorien.",
         "<b>Alles auf- und zuklappen (neu in 2.7):</b> „Alle ausklappen“ und „Alle einklappen“ über der Liste gelten für die Bereiche. Das Doppelpfeil-Zeichen an der Überschrift eines Bereichs klappt alle Geräte und Gruppen darin auf oder zu, „Artikel ausklappen“ und „Artikel einklappen“ in einer geöffneten Gruppe deren Artikel.",
         "<b>Liste durcharbeiten (neu in 2.7):</b> Nach dem Speichern klappt das Gerät zu und bekommt die Marke „✓ gespeichert“. Die Liste bleibt stehen, das nächste Gerät steht gleich darunter – auch wenn das gespeicherte durch einen neuen Bereich an eine andere Stelle gewandert ist. Nur ein neu angelegtes Gerät wird noch angesprungen.",
+        "<b>Überschrift automatisch (neu in 2.9):</b> Mit dem Haken „Überschrift automatisch aktualisieren“ unter dem Namen heißt das Gerät immer nach Gerätekategorie, Hersteller und Modell, z. B. „Steckdose Meross mss210p“ – auch wenn du diese Angaben später änderst. Die Anzahl steht davor („4 × …“). Bei neuen Geräten von Hand ist der Haken an; tippst du selbst einen Namen, geht er aus, leerst du das Feld, geht er wieder an. Bei Geräten, die es schon gab oder die aus Vorschlägen und Dokumenten kommen, ist er aus. Für viele auf einmal: „Mehrere ändern“ › „Überschrift“. Dein eigener Name bleibt immer gespeichert: Haken weg, und er steht wieder da.",
         "<b>Packungen mit mehreren Stück (neu in 2.6):</b> „Anzahl“ ist die Zahl der gekauften Packungen – wie auf Bestellung und Rechnung. „Stück je Packung“ sagt, wie viele darin sind. Bei 2 × 3er-Pack steht in der Liste „6 × …“ und klein darunter „2 × 3er-Pack“; unter „Kauf“ kommt der Stückpreis dazu, der Gesamtpreis bleibt gleich. Angaben wie „3er-Pack“, „3er Set“, „3 Stück“ oder „Pack of 3“ im Namen werden bei neuen Geräten erkannt, bei den vorhandenen einmalig beim Update. Was du selbst einträgst, geht vor. Der Originaltitel bleibt gespeichert und steht aufgeklappt unter „Gerät“.",
         "<b>Mehrere Geräte auf einmal ändern (neu in 2.5):</b> „Mehrere ändern“ neben den Reitern zeigt Kästchen vor den Geräten. Antippen wählt aus, „Alle“ an der Überschrift nimmt den ganzen Bereich, „Alle in der Liste“ alles, was gerade zu sehen ist – am schnellsten zuerst suchen, dann alle auswählen. Oben Bereich, Gerätekategorie und/oder Zustand wählen und „Anwenden“; was auf „nicht ändern“ steht, bleibt. „Nicht mehr in Verwendung“ verschiebt nach „Ausgemustert“; dort ausgewählt und auf „in Betrieb“ gesetzt, kommen die Geräte zurück. „Fertig“ beendet die Auswahl.",
         "<b>Aus einem Dokument:</b> Im peBs Assistenten steht unter jedem ausgewerteten Dokument „Als Gerät übernehmen“. Seriennummer, Modell, Kaufpreis usw. kommen aus den Eckdaten, das Dokument hängt gleich am Gerät. Gibt es das Gerät schon (gleiche Seriennummer), werden nur leere Felder ergänzt.",
@@ -3691,7 +3709,7 @@
     }
 
     // ---- Mehrfachauswahl
-    _mehrNeu(ids = []) { return { ids: new Set(ids), werte: { bereich: "", kategorie: "", zustand: "" }, kat: null }; }
+    _mehrNeu(ids = []) { return { ids: new Set(ids), werte: { bereich: "", kategorie: "", zustand: "", titel_auto: "" }, kat: null }; }
 
     _a_mehr() {
       this._mehr = this._mehr ? null : this._mehrNeu();
@@ -3786,7 +3804,7 @@
       if (!f) return null;
       const preis = zahlLesen(f.werte.kaufpreis);
       if (Number.isNaN(preis) || Number.isNaN(zahlLesen(f.werte.einzelpreis))) return this._sp.speichern(knopf, async () => "Preis: bitte einen Betrag eintragen (z. B. 129,99).");
-      const daten = { ...f.werte, kaufpreis: preis === null ? "" : preis, weitere: f.weitere };
+      const daten = { ...f.werte, name: f.werte.name.trim() || (f.auto ? this._titelVorgabe() : ""), titel_auto: f.auto, kaufpreis: preis === null ? "" : preis, weitere: f.weitere };
       delete daten.einzelpreis; // gespeichert wird der Gesamtpreis
       if (f.id) daten.id = f.id;
       return this._speichern(knopf, "geraet", daten, (r) => {
@@ -3845,7 +3863,6 @@
       if (!this._kf) return;
       this._kf.werte.kategorie = knopf.dataset.wert;
       this._kf.kat = null;
-      if (this._kf === this._form) this._nameVorgabe();
       this._darstellen();
     }
 

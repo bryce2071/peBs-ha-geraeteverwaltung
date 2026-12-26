@@ -152,6 +152,10 @@
         "gruppe": {
           "name": "Group",
           "description": "Name or ID of the group; a new name creates a group. Empty = no group."
+        },
+        "titel_auto": {
+          "name": "Automatic title",
+          "description": "Build the title from category, manufacturer and model; the stored name is kept."
         }
       }
     },
@@ -174,6 +178,10 @@
         "zustand": {
           "name": "Status",
           "description": "betrieb, reserve, defekt, reparatur or ausgemustert (no longer in use)."
+        },
+        "titel_auto": {
+          "name": "Automatic title",
+          "description": "Build the title from category, manufacturer and model; the stored name is kept."
         }
       }
     },

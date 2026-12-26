@@ -283,6 +283,20 @@ def ohne_packung(name: str, packung: int) -> str:
     return t.strip(" ,;-–—|·/") or name
 
 
+def titel_auto(e: dict[str, Any]) -> str:
+    """Überschrift aus Gerätekategorie, Hersteller und Modell (die Karte setzt die Anzahl davor)."""
+    h, m = e["hersteller"], e["modell"]
+    if m and m.casefold().startswith(h.casefold()):
+        h = ""
+    return txt(" ".join(t for t in (e["kategorie"], h, m) if t))
+
+
+def _name_nachziehen(e: dict[str, Any], vorher: str) -> None:
+    """Besteht der gespeicherte Name selbst nur aus der Vorgabe, geht er mit. Ein eigener Name oder Originaltitel bleibt."""
+    if e["titel_auto"] and vorher and e["name"] == vorher:
+        e["name"] = titel_auto(e) or e["name"]
+
+
 _TEXTE = {"name": MAX_TEXT, "hersteller": 80, "modell": 120, "artikelnummer": 80, "seriennummer": 80, "bereich": 60, "kategorie": 60,
           "standort": 80, "haendler": 100, "bestellnummer": 80, "netzname": 80, "firmware": 60, "person": 60,
           "ip": 80, "mac": 40}  # IP- und MAC-Adresse sind freie Felder: keine Prüfung, keine Abfragen (Wunsch des Nutzers)
@@ -349,7 +363,7 @@ def _kauf_quelle(roh: Any) -> dict[str, str]:
 
 def leeres_geraet(zeit: str = "") -> dict[str, Any]:
     return {"id": "", **dict.fromkeys(_TEXTE, ""), **dict.fromkeys(_DATEN), **dict.fromkeys(_URLS, ""),
-            "kaufpreis": None, "menge": 1, "packung": 1, "garantie_monate": None, "garantie_art": "garantie", "fall": None,
+            "kaufpreis": None, "menge": 1, "packung": 1, "titel_auto": False, "garantie_monate": None, "garantie_art": "garantie", "fall": None,
             "kauf_quelle": _kauf_quelle(None), "beleg_nicht": [], "beleg_gesucht": None, "zustand": "betrieb", "notiz": "", "weitere": [], "dokumente": [],
             "ha_id": "", "garantie_id": "", "gruppe": "", "doks": [], "quelle": "hand", "archiviert": None, "angelegt": zeit,
             "geaendert": zeit}
@@ -378,7 +392,7 @@ def geraet_sauber(roh: Any) -> dict[str, Any] | None:
     g_art = txt(roh.get("garantie_art"), 20)
     e.update(
         id=gid, menge=ganz_sauber(roh.get("menge"), 1, MAX_MENGE) or 1,
-        packung=ganz_sauber(roh.get("packung"), 1, MAX_MENGE) or 1,
+        packung=ganz_sauber(roh.get("packung"), 1, MAX_MENGE) or 1, titel_auto=roh.get("titel_auto") is True,
         garantie_monate=ganz_sauber(roh.get("garantie_monate"), 1, MAX_MONATE),
         garantie_art=g_art if g_art in GARANTIE_ARTEN else "garantie", fall=fall_sauber(roh.get("fall")),
         kauf_quelle=_kauf_quelle(roh.get("kauf_quelle")), beleg_gesucht=txt(roh.get("beleg_gesucht"), 40) or None,
@@ -441,6 +455,8 @@ def _uebernehmen(e: dict[str, Any], d: dict[str, Any]) -> str:
             e[k] = url_sauber(d[k])
             if not e[k] and not leer(d[k]):
                 return f"{name}: bitte eine Adresse mit http:// oder https:// eintragen (ohne Benutzer und Passwort)."
+    if "titel_auto" in d:
+        e["titel_auto"] = d["titel_auto"] is True or txt(d["titel_auto"], 10).lower() in ("true", "ja", "on", "1")
     if "menge" in d:
         m = 1 if leer(d["menge"]) else ganz_sauber(d["menge"], 1, MAX_MENGE)
         if m is None:
@@ -506,6 +522,8 @@ def geraet_setzen(sp: dict[str, Any], d: dict[str, Any], zeit: str, quelle: str 
     e = dict(alt) if alt else leeres_geraet(zeit)
     if fehler := _uebernehmen(e, d):
         return {"ok": False, "fehler": fehler}
+    if alt:
+        _name_nachziehen(e, titel_auto(alt))
     if alt is None and leer(d.get("packung")):  # von Hand Eingetragenes geht vor
         e["packung"] = packung_lesen(e["name"])
     if alt is None:
@@ -527,10 +545,10 @@ def mehrere_setzen(sp: dict[str, Any], d: dict[str, Any], zeit: str) -> dict[str
         return {"ok": False, "fehler": "Kein Gerät ausgewählt."}
     if any(i not in sp["geraete"] for i in ids):
         return {"ok": False, "fehler": "Ein ausgewähltes Gerät gibt es nicht mehr – nichts geändert."}
-    werte = {k: d[k] for k in ("bereich", "kategorie") if k in d}
+    werte = {k: d[k] for k in ("bereich", "kategorie", "titel_auto") if k in d}
     zustand = txt(d.get("zustand"), 20)
     if not werte and not zustand:
-        return {"ok": False, "fehler": "Bitte Bereich, Gerätekategorie oder Zustand wählen."}
+        return {"ok": False, "fehler": "Bitte Bereich, Gerätekategorie, Zustand oder Überschrift wählen."}
     if zustand and zustand != "ausgemustert" and zustand not in ZUSTAENDE:
         return {"ok": False, "fehler": f"Unbekannter Zustand „{zustand}“."}
     n = 0
@@ -538,6 +556,7 @@ def mehrere_setzen(sp: dict[str, Any], d: dict[str, Any], zeit: str) -> dict[str
         alt = sp["geraete"][i]
         e = dict(alt)
         _uebernehmen(e, werte)
+        _name_nachziehen(e, titel_auto(alt))
         if zustand == "ausgemustert":
             e["archiviert"] = e["archiviert"] or zeit
         elif zustand:
@@ -1124,14 +1143,15 @@ def auswerten(sp: dict[str, Any], ha: list[dict[str, Any]], netz: dict[str, dict
     for e in sp["geraete"].values():
         x = {**e, "zustand_text": "ausgemustert" if e["archiviert"] else ZUSTAENDE[e["zustand"]],
              "quelle_text": QUELLEN[e["quelle"]], "garantie": garantie(e, heute), "in_ha": e["ha_id"] in nach_ha,
-             "gid": garantie_id(e), "stueck": e["menge"] * e["packung"], "anzeige": ohne_packung(e["name"], e["packung"])}
+             "gid": garantie_id(e), "stueck": e["menge"] * e["packung"], 
+             "anzeige": (e["titel_auto"] and titel_auto(e)) or ohne_packung(e["name"], e["packung"])}
         x["firmware_ha"] = (nach_ha.get(e["ha_id"]) or {}).get("firmware") or ""
         arten = {d["art"] for d in e["dokumente"]}
         x["fehlt"] = [t for t, da in (
             ("Seriennummer", e["seriennummer"]), ("Kaufdatum", e["kaufdatum"]), ("Rechnung", "rechnung" in arten),
             ("Garantie", x["garantie"]["ende"]), ("Handbuch", e["handbuch_url"] or "handbuch" in arten)) if not da]
         liste.append(x)
-    liste.sort(key=lambda x: (bool(x["archiviert"]), (x["bereich"] or "zzz").casefold(), x["name"].casefold()))
+    liste.sort(key=lambda x: (bool(x["archiviert"]), (x["bereich"] or "zzz").casefold(), x["anzeige"].casefold()))
     aktiv = [x for x in liste if not x["archiviert"]]
 
     def anzahl(teile: Any) -> int:  # eine Gruppe zählt als ein Gerät

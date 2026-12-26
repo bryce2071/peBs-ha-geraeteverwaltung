@@ -152,6 +152,10 @@
         "gruppe": {
           "name": "Gruppe",
           "description": "Name oder Kennung der Gruppe; einen neuen Namen gibt es danach als Gruppe. Leer = keine Gruppe."
+        },
+        "titel_auto": {
+          "name": "Überschrift automatisch",
+          "description": "Überschrift aus Gerätekategorie, Hersteller und Modell bilden; der gespeicherte Name bleibt erhalten."
         }
       }
     },
@@ -174,6 +178,10 @@
         "zustand": {
           "name": "Zustand",
           "description": "betrieb, reserve, defekt, reparatur oder ausgemustert (nicht mehr in Verwendung)."
+        },
+        "titel_auto": {
+          "name": "Überschrift automatisch",
+          "description": "Überschrift aus Gerätekategorie, Hersteller und Modell bilden; der gespeicherte Name bleibt erhalten."
         }
       }
     },

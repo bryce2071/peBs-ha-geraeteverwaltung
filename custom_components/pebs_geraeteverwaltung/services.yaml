@@ -79,6 +79,9 @@ geraet:
           min: 1
           max: 999
           mode: box
+    titel_auto:
+      selector:
+        boolean:
     packung:
       selector:
         number:
@@ -123,6 +126,9 @@ mehrere:
     kategorie:
       selector:
         text:
+    titel_auto:
+      selector:
+        boolean:
     zustand:
       selector:
         select:

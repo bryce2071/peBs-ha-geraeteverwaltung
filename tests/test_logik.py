@@ -263,3 +263,22 @@ def test_packung_speichern_und_einmal_nachtragen():
 
 def test_netzteil_ist_keine_beleuchtung():
     assert L.kategorie_raten("LED-Schaltnetzteil 12 V") == "Ladegerät & Netzteil"
+
+
+def test_ueberschrift_automatisch():
+    sp = L.speicher_sauber({})
+    zeige = lambda i: next(x for x in L.auswerten(sp, [], {}, HEUTE)["geraete"] if x["id"] == i)["anzeige"]
+    alt = L.geraet_setzen(sp, {"name": "S7 Kühlschrank", "hersteller": "Muster", "modell": "MD 1"}, ZEIT)["id"]
+    assert zeige(alt) == "S7 Kühlschrank" and sp["geraete"][alt]["titel_auto"] is False
+    assert L.mehrere_setzen(sp, {"ids": [alt], "titel_auto": "ja", "kategorie": "Steckdose"}, ZEIT)["ok"]
+    assert zeige(alt) == "Steckdose Muster MD 1" and sp["geraete"][alt]["name"] == "S7 Kühlschrank"
+    L.geraet_setzen(sp, {"id": alt, "modell": "Muster MD 2"}, ZEIT)
+    assert zeige(alt) == "Steckdose Muster MD 2"
+    L.geraet_setzen(sp, {"id": alt, "titel_auto": False}, ZEIT)
+    assert zeige(alt) == "S7 Kühlschrank"
+    neu = L.geraet_setzen(sp, {"name": "Lampe Muster", "kategorie": "Lampe", "hersteller": "Muster", "titel_auto": True}, ZEIT)["id"]
+    L.geraet_setzen(sp, {"id": neu, "name": "Lampe Muster", "modell": "L2"}, ZEIT)
+    assert sp["geraete"][neu]["name"] == zeige(neu) == "Lampe Muster L2"
+    assert L.speicher_sauber(sp)["geraete"][neu]["titel_auto"] is True
+    leer = L.geraet_setzen(sp, {"name": "Nur Name", "titel_auto": True}, ZEIT)["id"]
+    assert zeige(leer) == "Nur Name"
