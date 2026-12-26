@@ -13,7 +13,7 @@
  */
 (() => {
   const TAG = "pebs-geraeteverwaltung-karte";
-  const VERSION = "2.9.0";
+  const VERSION = "2.9.1";
   if (customElements.get(TAG)) return;
   const DOMAIN = "pebs_geraeteverwaltung";
   const HERKUNFT = "peBs Geräteverwaltung";
@@ -2989,7 +2989,7 @@
       if (el.dataset.suche !== undefined && e.type === "input") {
         this._suche = el.value;
         clearTimeout(this._sucheTimer);
-        this._sucheTimer = setTimeout(() => this._darstellen(), 250);
+        this._sucheTimer = setTimeout(() => this._ergebnisZeigen(), 250);
         return;
       }
       if (e.type !== "change") return;
@@ -3053,13 +3053,11 @@
       if (fokus) {
         const el = root.querySelector(`[data-fokus="${CSS.escape(fokus.key)}"]`);
         if (el) {
-          el.focus({ preventScroll: true });
-          try { if (fokus.a !== null && fokus.a !== undefined) el.setSelectionRange(fokus.a, fokus.b); } catch (_e) { /* nicht jedes Feld */ }
+          this._fokusSetzen(el, fokus.a, fokus.b);
         }
       }
       this._ansichtenEinsetzen();
-      const leiste = root.querySelector(".mehr-leiste");
-      if (leiste) leiste.style.top = `${PebsPosition.rollbar(this) === document.scrollingElement ? Math.round(PebsPosition.kopf(this)) : 0}px`;
+      this._leisteSetzen();
       if (this._scrollZu) {
         const ziel = root.querySelector(`[data-anker="${CSS.escape(this._scrollZu)}"]`);
         const oben = !!this._scrollOben;
@@ -3067,6 +3065,41 @@
         this._scrollOben = false;
         requestAnimationFrame(() => PebsPosition.zeigen(ziel, { oben, ganz: true }));
       }
+    }
+
+    _leisteSetzen() {
+      const leiste = this.shadowRoot.querySelector(".mehr-leiste");
+      if (leiste) leiste.style.top = `${PebsPosition.rollbar(this) === document.scrollingElement ? Math.round(PebsPosition.kopf(this)) : 0}px`;
+    }
+
+    // Feld auswählen. Direkt nach dem Neuzeichnen zeigt die neue ha-card ihren Inhalt noch nicht (Lit zeichnet erst im
+    // nächsten Schritt), focus() bliebe dann ohne Wirkung – deshalb danach noch einmal.
+    _fokusSetzen(el, a = null, b = a) {
+      if (!el) return;
+      const setzen = () => {
+        el.focus({ preventScroll: true });
+        if (this.shadowRoot.activeElement !== el) return false;
+        try { if (a !== null && a !== undefined) el.setSelectionRange(a, b); } catch (_e) { /* nicht jedes Feld */ }
+        return true;
+      };
+      if (setzen()) return;
+      Promise.resolve(this.shadowRoot.querySelector("ha-card")?.updateComplete).then(() => {
+        if (el.isConnected && !this.shadowRoot.activeElement) setzen();
+      });
+    }
+
+    // Beim Tippen in der Suche nur die Treffer neu zeichnen: Das Suchfeld bleibt stehen, Cursor und Tastatur bleiben da
+    _ergebnisZeigen() {
+      if (this._mk.halten(() => this._ergebnisZeigen())) return;
+      const ziel = this.shadowRoot.querySelector("[data-ergebnis]");
+      if (!ziel || !this._d) { this._darstellen(); return; }
+      try { ziel.innerHTML = this._ergebnisHtml(); } catch (e) { ziel.innerHTML = `<div class="fehlertext">Darstellung fehlgeschlagen: ${esc(e.message)}</div>`; }
+      this._ansichtenEinsetzen();
+      this._leisteSetzen();
+    }
+
+    _ergebnisHtml() {
+      return this._reiter === "vorschlaege" ? this._vorschlaegeHtml() : this._mehrHtml() + this._listeHtml(this._reiter === "archiv");
     }
 
     _inhaltHtml() {
@@ -3080,7 +3113,7 @@
       const reiter = [["geraete", "Geräte", z.geraete || 0], ...(this._d.admin ? [["vorschlaege", "Vorschläge", z.vorschlaege || 0]] : []), ["archiv", "Ausgemustert", z.archiv || 0]];
       teile.push(`<div class="leiste"><div class="chips">${reiter.map(([k, n, a]) => `<button class="${this._reiter === k ? "an" : ""}" data-aktion="reiter|${k}">${n} <span class="zahl">${a}</span></button>`).join("")}${this._reiter === "vorschlaege" ? "" : `<button class="${this._mehr ? "an" : ""}" data-aktion="mehr" aria-pressed="${!!this._mehr}" title="Bereich, Kategorie oder Zustand für mehrere Geräte auf einmal ändern"><ha-icon icon="mdi:checkbox-multiple-marked-outline" style="--mdc-icon-size:16px"></ha-icon>Mehrere ändern</button>`}</div>
         <div class="such"><input type="search" data-suche data-fokus="suche" value="${esc(this._suche)}" placeholder="Suchen: Name, Hersteller, Seriennummer, IP …" aria-label="Suchen"></div></div>`);
-      teile.push(this._reiter === "vorschlaege" ? this._vorschlaegeHtml() : this._mehrHtml() + this._listeHtml(this._reiter === "archiv"));
+      teile.push(`<div data-ergebnis>${this._ergebnisHtml()}</div>`);
       return teile.join("");
     }
 
@@ -3856,7 +3889,7 @@
       this._kf.kat = this._kf.kat ? null : { text: "" };
       if (this._kf.kat) { this._scrollZu = "kat"; this._scrollOben = true; } // nach oben, damit die Treffer über der Tastatur stehen
       this._darstellen();
-      if (this._kf.kat) this.shadowRoot.querySelector("[data-kat-suche]")?.focus({ preventScroll: true });
+      if (this._kf.kat) this._fokusSetzen(this.shadowRoot.querySelector("[data-kat-suche]"));
     }
 
     _a_katWahl(_w, _x, knopf) {
@@ -3872,7 +3905,7 @@
       this._zuAuf = auf ? { key, text: "" } : null;
       if (auf) { this._scrollZu = `v:${key}`; this._scrollOben = true; } // nach oben, damit die Treffer über der Tastatur stehen
       this._darstellen();
-      if (auf) this.shadowRoot.querySelector("[data-zu-suche]")?.focus({ preventScroll: true });
+      if (auf) this._fokusSetzen(this.shadowRoot.querySelector("[data-zu-suche]"));
     }
 
     _a_zuWahl(id, _x, knopf) {
