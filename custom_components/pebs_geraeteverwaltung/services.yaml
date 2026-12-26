@@ -79,6 +79,12 @@ geraet:
           min: 1
           max: 999
           mode: box
+    packung:
+      selector:
+        number:
+          min: 1
+          max: 999
+          mode: box
     garantie_monate:
       selector:
         number:

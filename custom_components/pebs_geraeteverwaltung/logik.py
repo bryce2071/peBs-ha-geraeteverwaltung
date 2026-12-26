@@ -250,6 +250,39 @@ def rest_text(heute: date, ende: date | None) -> str:
 
 # ---------------------------------------------------------------- Speicher
 
+# Stück je Packung aus dem Titel. Zahlen in Maßen („180×200“, „2-in-1“, „39-teilig“) zählen nicht.
+_VOR = r"(?<![\w.,×/+-])"
+_PACKUNG = tuple(re.compile(m, re.IGNORECASE) for m in (
+    _VOR + r"(\d{1,3})(?:\s?er|\s?x)?[\s-]?(?:pack(?:ung)?|pck|pk)\b\.?",  # 3er-Pack, 3-Pack, 3 Pack
+    _VOR + r"(\d{1,3})(?:\s?er[\s-]?|-)sets?\b",  # 3er Set, 3er-Set
+    r"\bpack of (\d{1,3})\b",
+    _VOR + r"(\d{1,3})\s?(?:stück|stk|pcs|pieces)\b\.?",  # 3 Stück, 3 pcs
+    r"^(\d{1,3})\s?[x×]\s+(?=[^\W\d])",  # „3x Sensor“ – nur ganz vorn …
+    _VOR + r"(\d{1,3})\s?[x×](?=\s*(?:\)|$))",  # … oder am Ende bzw. in Klammern
+))
+
+
+def packung_lesen(name: Any) -> int:
+    """„Sensor, 3er-Pack“ → 3; ohne Angabe 1."""
+    t = txt(name)
+    return next((int(m[1]) for muster in _PACKUNG for m in muster.finditer(t) if int(m[1]) > 1), 1)
+
+
+def ohne_packung(name: str, packung: int) -> str:
+    """Name zum Anzeigen ohne die Packungsangabe. Gespeichert bleibt immer der Originaltitel."""
+    if packung < 2:
+        return name
+    t = name
+    for muster in _PACKUNG:
+        t = muster.sub(lambda m: " " if int(m[1]) == packung else m[0], t)
+    if t == name:
+        return name
+    t = re.sub(r"\(\s*[,;]?\s*\)|\[\s*\]", " ", t)
+    t = re.sub(r"\s+([,;)])", r"\1", re.sub(r"\s+", " ", t))
+    t = re.sub(r"([,;])(?:\s*[,;])+", r"\1", t)
+    return t.strip(" ,;-–—|·/") or name
+
+
 _TEXTE = {"name": MAX_TEXT, "hersteller": 80, "modell": 120, "artikelnummer": 80, "seriennummer": 80, "bereich": 60, "kategorie": 60,
           "standort": 80, "haendler": 100, "bestellnummer": 80, "netzname": 80, "firmware": 60, "person": 60,
           "ip": 80, "mac": 40}  # IP- und MAC-Adresse sind freie Felder: keine Prüfung, keine Abfragen (Wunsch des Nutzers)
@@ -316,7 +349,7 @@ def _kauf_quelle(roh: Any) -> dict[str, str]:
 
 def leeres_geraet(zeit: str = "") -> dict[str, Any]:
     return {"id": "", **dict.fromkeys(_TEXTE, ""), **dict.fromkeys(_DATEN), **dict.fromkeys(_URLS, ""),
-            "kaufpreis": None, "menge": 1, "garantie_monate": None, "garantie_art": "garantie", "fall": None,
+            "kaufpreis": None, "menge": 1, "packung": 1, "garantie_monate": None, "garantie_art": "garantie", "fall": None,
             "kauf_quelle": _kauf_quelle(None), "beleg_nicht": [], "beleg_gesucht": None, "zustand": "betrieb", "notiz": "", "weitere": [], "dokumente": [],
             "ha_id": "", "garantie_id": "", "gruppe": "", "doks": [], "quelle": "hand", "archiviert": None, "angelegt": zeit,
             "geaendert": zeit}
@@ -345,6 +378,7 @@ def geraet_sauber(roh: Any) -> dict[str, Any] | None:
     g_art = txt(roh.get("garantie_art"), 20)
     e.update(
         id=gid, menge=ganz_sauber(roh.get("menge"), 1, MAX_MENGE) or 1,
+        packung=ganz_sauber(roh.get("packung"), 1, MAX_MENGE) or 1,
         garantie_monate=ganz_sauber(roh.get("garantie_monate"), 1, MAX_MONATE),
         garantie_art=g_art if g_art in GARANTIE_ARTEN else "garantie", fall=fall_sauber(roh.get("fall")),
         kauf_quelle=_kauf_quelle(roh.get("kauf_quelle")), beleg_gesucht=txt(roh.get("beleg_gesucht"), 40) or None,
@@ -366,6 +400,8 @@ def speicher_sauber(roh: Any) -> dict[str, Any]:
         e = geraet_sauber(wert)
         if e and len(geraete) < MAX_EINTRAEGE:
             geraete[e["id"]] = e
+            if not r.get("packung_erkannt"):  # einmalig nach dem Update auf 2.6.0
+                e["packung"] = packung_lesen(e["name"])
     verworfen = {}
     for k, v in (r.get("verworfen") or {}).items() if isinstance(r.get("verworfen"), dict) else []:
         if txt(k, 100) and isinstance(v, dict):
@@ -384,7 +420,7 @@ def speicher_sauber(roh: Any) -> dict[str, Any]:
     nicht = [k for k in (nummer(x) for x in r.get("gruppen_nicht") or []) if k]
     return {"version": SPEICHER_VERSION, "geraete": geraete, "verworfen": verworfen, "gruppen": gruppen,
             "gruppen_nicht": list(dict.fromkeys(nicht))[-MAX_EINTRAEGE:],
-            "garantie_uebernommen": txt(r.get("garantie_uebernommen"), 40),
+            "garantie_uebernommen": txt(r.get("garantie_uebernommen"), 40), "packung_erkannt": True,
             "einstellungen": einstellungen_sauber(r.get("einstellungen"))}
 
 
@@ -410,6 +446,11 @@ def _uebernehmen(e: dict[str, Any], d: dict[str, Any]) -> str:
         if m is None:
             return f"Menge: bitte eine ganze Zahl von 1 bis {MAX_MENGE}."
         e["menge"] = m
+    if "packung" in d:
+        m = 1 if leer(d["packung"]) else ganz_sauber(d["packung"], 1, MAX_MENGE)
+        if m is None:
+            return f"Stück je Packung: bitte eine ganze Zahl von 1 bis {MAX_MENGE}."
+        e["packung"] = m
     if "garantie_monate" in d:
         m = None if leer(d["garantie_monate"]) else ganz_sauber(d["garantie_monate"], 1, MAX_MONATE)
         if m is None and not leer(d["garantie_monate"]):
@@ -465,6 +506,8 @@ def geraet_setzen(sp: dict[str, Any], d: dict[str, Any], zeit: str, quelle: str 
     e = dict(alt) if alt else leeres_geraet(zeit)
     if fehler := _uebernehmen(e, d):
         return {"ok": False, "fehler": fehler}
+    if alt is None and leer(d.get("packung")):  # von Hand Eingetragenes geht vor
+        e["packung"] = packung_lesen(e["name"])
     if alt is None:
         e["id"], e["quelle"] = neue_id(sp["geraete"]), quelle
     e["geaendert"] = zeit
@@ -1047,6 +1090,7 @@ def garantie_speichern(sp: dict[str, Any], d: dict[str, Any], zeit: str) -> dict
             e["bereich"] = bereich_raten(e["name"], e["hersteller"], e["modell"])
         if alt is None:
             e["kategorie"] = kategorie_raten(e["name"], e["modell"])
+            e["packung"] = packung_lesen(e["name"])
         if "belege" in x:
             belege = [{**b, "art": "rechnung"} for b in x["belege"] or [] if isinstance(b, dict)]
             ids = {b.get("paperless_id") for b in belege}
@@ -1080,7 +1124,7 @@ def auswerten(sp: dict[str, Any], ha: list[dict[str, Any]], netz: dict[str, dict
     for e in sp["geraete"].values():
         x = {**e, "zustand_text": "ausgemustert" if e["archiviert"] else ZUSTAENDE[e["zustand"]],
              "quelle_text": QUELLEN[e["quelle"]], "garantie": garantie(e, heute), "in_ha": e["ha_id"] in nach_ha,
-             "gid": garantie_id(e)}
+             "gid": garantie_id(e), "stueck": e["menge"] * e["packung"], "anzeige": ohne_packung(e["name"], e["packung"])}
         x["firmware_ha"] = (nach_ha.get(e["ha_id"]) or {}).get("firmware") or ""
         arten = {d["art"] for d in e["dokumente"]}
         x["fehlt"] = [t for t, da in (

@@ -117,6 +117,10 @@
           "name": "Menge",
           "description": "Stückzahl."
         },
+        "packung": {
+          "name": "Stück je Packung",
+          "description": "Wie viele Stück in einer Packung sind (leer = bei neuen Geräten aus dem Namen erkannt, sonst 1)."
+        },
         "garantie_monate": {
           "name": "Garantiedauer",
           "description": "Dauer in Monaten."

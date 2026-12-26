@@ -233,3 +233,29 @@ def test_mehrere_auf_einmal():
     for falsch in ({"ids": []}, {"ids": [a]}, {"ids": [a, "vweg"], "bereich": "X"}, {"ids": [a], "bereich": "X", "zustand": "kaputt"}):
         assert not L.mehrere_setzen(sp, falsch, spaeter)["ok"]
     assert g[a]["bereich"] == "Garten"
+
+
+def test_packung_aus_dem_titel():
+    for t in ("Sensor, 3er-Pack", "Sensor 3er Set", "Sensor (3-Pack)", "Sensor, 3 Stück", "3x Sensor", "Sensor 3x", "Sensor (3x)",
+              "Sensor (Pack of 3)", "Sensor, 3 pcs", "Sensor 3er-Pack (3 Stück)", "Sensor – 3 Stk."):
+        assert (L.packung_lesen(t), L.ohne_packung(t, 3)) == (3, "Sensor"), t
+    assert L.ohne_packung("Sensor, 3er-Pack, weiß", 3) == "Sensor, weiß"
+    for t in ("Decke 2-in-1, 180×200 cm", "Bitsatz 39-teilig", "Pool-Set 457 x 122 cm", "Akku 2 x 4 Ah", "Netzteil 200 W, 6 Ports",
+              "Serie 5 Set", "Lampe 1 Stück", "Schrank 100×58×201 cm", "2x 4 Ah Akku", "Kamera 5x Zoom"):
+        assert (L.packung_lesen(t), L.ohne_packung(t, 1)) == (1, t), t
+    assert L.ohne_packung("Sensor, 3er-Pack", 4) == "Sensor, 3er-Pack"
+
+
+def test_packung_speichern_und_einmal_nachtragen():
+    alt = L.speicher_sauber({})
+    gid = L.geraet_setzen(alt, {"name": "Sensor, 3er-Pack", "menge": 2, "einzelpreis": "37,99"}, ZEIT)["id"]
+    x = L.auswerten(alt, [], {}, HEUTE)["geraete"][0]
+    assert (x["packung"], x["stueck"], x["anzeige"], x["name"], x["menge"], x["kaufpreis"]) == (
+        3, 6, "Sensor", "Sensor, 3er-Pack", 2, 75.98)
+    hand = L.geraet_setzen(alt, {"name": "Dose, 4er-Pack", "packung": "1"}, ZEIT)["id"]
+    assert alt["geraete"][hand]["packung"] == 1 == L.speicher_sauber(alt)["geraete"][hand]["packung"]
+    assert not L.geraet_setzen(alt, {"id": gid, "packung": "0"}, ZEIT)["ok"]
+    vorher = {**alt, "geraete": {gid: {k: v for k, v in alt["geraete"][gid].items() if k != "packung"}}}
+    del vorher["packung_erkannt"]  # Speicher vor 2.6.0
+    neu = L.speicher_sauber(vorher)
+    assert neu["geraete"][gid]["packung"] == 3 and neu["packung_erkannt"]

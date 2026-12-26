@@ -117,6 +117,10 @@
           "name": "Quantity",
           "description": "Number of items."
         },
+        "packung": {
+          "name": "Pieces per pack",
+          "description": "How many pieces one pack holds (empty = read from the name for new devices, otherwise 1)."
+        },
         "garantie_monate": {
           "name": "Warranty period",
           "description": "Months."
