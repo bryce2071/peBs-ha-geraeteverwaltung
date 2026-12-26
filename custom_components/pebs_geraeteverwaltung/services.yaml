@@ -97,6 +97,35 @@ geraet:
     bestellnummer:
       selector:
         text:
+    einzelpreis:
+      selector:
+        text:
+    gruppe:
+      selector:
+        text:
+gruppe:
+  fields:
+    aktion:
+      selector:
+        select:
+          options:
+          - speichern
+          - dazu
+          - heraus
+          - aufloesen
+          - nicht
+    id:
+      selector:
+        text:
+    name:
+      selector:
+        text:
+    ids:
+      selector:
+        object:
+    key:
+      selector:
+        text:
 dokument:
   fields:
     id:

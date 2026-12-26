@@ -136,6 +136,40 @@
         "bestellnummer": {
           "name": "Bestellnummer",
           "description": "Nummer der Bestellung."
+        },
+        "einzelpreis": {
+          "name": "Einzelpreis",
+          "description": "Preis je Stück in Euro; der Gesamtpreis (kaufpreis) wird daraus mit der Menge berechnet."
+        },
+        "gruppe": {
+          "name": "Gruppe",
+          "description": "Name oder Kennung der Gruppe; einen neuen Namen gibt es danach als Gruppe. Leer = keine Gruppe."
+        }
+      }
+    },
+    "gruppe": {
+      "name": "Gruppe",
+      "description": "Mehrere Geräte als ein Teil zeigen: anlegen, ändern, Teile dazunehmen oder herausnehmen, auflösen.",
+      "fields": {
+        "aktion": {
+          "name": "Aktion",
+          "description": "speichern (Name und alle Teile), dazu, heraus, aufloesen oder nicht (Vorschlag ausblenden)."
+        },
+        "id": {
+          "name": "Kennung",
+          "description": "Kennung der Gruppe (leer = neu)."
+        },
+        "name": {
+          "name": "Name",
+          "description": "Name der Gruppe."
+        },
+        "ids": {
+          "name": "Geräte",
+          "description": "Liste der Kennungen der Geräte."
+        },
+        "key": {
+          "name": "Vorschlag",
+          "description": "Kennung des Vorschlags aus daten."
         }
       }
     },

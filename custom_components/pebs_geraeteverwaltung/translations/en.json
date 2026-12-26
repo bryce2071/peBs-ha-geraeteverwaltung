@@ -136,6 +136,40 @@
         "bestellnummer": {
           "name": "Order number",
           "description": "Order number."
+        },
+        "einzelpreis": {
+          "name": "Unit price",
+          "description": "Price per piece in euros; the total (kaufpreis) is calculated from it and the quantity."
+        },
+        "gruppe": {
+          "name": "Group",
+          "description": "Name or ID of the group; a new name creates a group. Empty = no group."
+        }
+      }
+    },
+    "gruppe": {
+      "name": "Group",
+      "description": "Show several devices as one item: create, change, add or remove parts, dissolve.",
+      "fields": {
+        "aktion": {
+          "name": "Action",
+          "description": "speichern (name and all parts), dazu, heraus, aufloesen or nicht (hide suggestion)."
+        },
+        "id": {
+          "name": "ID",
+          "description": "ID of the group (empty = new)."
+        },
+        "name": {
+          "name": "Name",
+          "description": "Name of the group."
+        },
+        "ids": {
+          "name": "Devices",
+          "description": "List of device IDs."
+        },
+        "key": {
+          "name": "Suggestion",
+          "description": "ID of the suggestion from daten."
         }
       }
     },

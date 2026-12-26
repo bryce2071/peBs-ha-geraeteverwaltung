@@ -137,3 +137,59 @@ def test_verbund():
     t = L.verbund_suchen(liste, ["paperless:41"], "custom:k")
     assert t[0]["bezug"] == "paperless:41" and t[0]["link"]["parameter"] == {"pebs_geraet": liste[0]["id"]}
     assert L.verbund_suchen(liste, ["dokument:d1a2b3"], "k") and not L.verbund_suchen(liste, ["paperless:4"], "k")
+
+
+def _schrank():
+    sp = L.speicher_sauber({})
+    ids = [L.geraet_setzen(sp, {"name": n, "bestellnummer": "MH-4711", "bereich": "Möbel", "kaufdatum": "2026-01-02",
+                                "menge": m, "einzelpreis": p}, ZEIT)["id"] for n, m, p in (
+        ("Korpus", 4, "80,00"), ("Boden", 16, 15), ("Tür", 2, 180))]
+    return sp, ids
+
+
+def test_anzahl_und_einzelpreis():
+    sp, ids = _schrank()
+    assert [sp["geraete"][i]["kaufpreis"] for i in ids] == [320, 240, 360]
+    assert not L.geraet_setzen(sp, {"name": "x", "einzelpreis": "abc"}, ZEIT)["ok"]
+    r = L.geraet_setzen(sp, {"name": "x", "menge": 2, "einzelpreis": 5, "kaufpreis": 9}, ZEIT)
+    assert sp["geraete"][r["id"]]["kaufpreis"] == 9  # der Gesamtpreis gilt
+
+
+def test_gruppe_bilden_aendern_und_trennen():
+    sp, ids = _schrank()
+    v = L.auswerten(sp, [], {}, HEUTE)["gruppen_vorschlaege"]
+    assert len(v) == 1 and set(v[0]["ids"]) == set(ids)
+    assert not L.gruppe_dienst(sp, {"name": "", "ids": ids}, ZEIT)["ok"]
+    assert not L.gruppe_dienst(sp, {"name": "A", "ids": ids[:1]}, ZEIT)["ok"] and not sp["gruppen"]
+    gid = L.gruppe_dienst(sp, {"name": "Schrank", "ids": ids}, ZEIT)["id"]
+    x = L.auswerten(sp, [], {}, HEUTE)
+    assert x["zaehler"]["geraete"] == 1 and x["zaehler"]["wert"] == 920 and not x["gruppen_vorschlaege"]
+    assert x["gruppen"][0]["bereich"] == "Möbel" and set(x["gruppen"][0]["ids"]) == set(ids)
+    assert L.speicher_sauber(sp) == sp
+    # ein weiterer Artikel derselben Bestellung kommt von selbst dazu
+    neu = L.geraet_setzen(sp, {"name": "Griff", "bestellnummer": "mh 4711"}, ZEIT)["id"]
+    assert sp["geraete"][neu]["gruppe"] == gid
+    L.gruppe_dienst(sp, {"aktion": "heraus", "ids": [neu]}, ZEIT)
+    assert not sp["geraete"][neu]["gruppe"] and not L.auswerten(sp, [], {}, HEUTE)["gruppen_vorschlaege"]
+    L.gruppe_dienst(sp, {"aktion": "dazu", "id": gid, "ids": [neu]}, ZEIT)
+    L.gruppe_dienst(sp, {"id": gid, "name": "Kleiderschrank"}, ZEIT)  # nur umbenennen
+    assert sp["gruppen"][gid]["name"] == "Kleiderschrank" and len(L._teile(sp, gid)) == 4
+    L.gruppe_dienst(sp, {"id": gid, "name": "Kleiderschrank", "ids": ids[:2]}, ZEIT)
+    assert len(L._teile(sp, gid)) == 2
+    L.geraet_aktion(sp, ids[0], "loeschen", ZEIT)  # ein Teil allein ist keine Gruppe
+    assert not sp["gruppen"] and not sp["geraete"][ids[1]]["gruppe"]
+
+
+def test_gruppe_aufloesen_verschieben_und_beim_anlegen():
+    sp, ids = _schrank()
+    a = L.gruppe_dienst(sp, {"name": "A", "ids": ids[:2]}, ZEIT)["id"]
+    L.gruppe_dienst(sp, {"name": "B", "ids": ids[1:]}, ZEIT)  # Teil wandert, A hätte nur noch eins
+    assert a not in sp["gruppen"] and len(sp["gruppen"]) == 1 and not sp["geraete"][ids[0]]["gruppe"]
+    b = next(iter(sp["gruppen"]))
+    assert L.gruppe_dienst(sp, {"aktion": "aufloesen", "id": b}, ZEIT)["ok"] and not sp["gruppen"]
+    assert len(sp["geraete"]) == 3 and not L.auswerten(sp, [], {}, HEUTE)["gruppen_vorschlaege"]
+    x, y = (L.geraet_setzen(sp, {"name": n, "gruppe": "Neue Gruppe"}, ZEIT)["id"] for n in "xy")
+    assert sp["geraete"][x]["gruppe"] == sp["geraete"][y]["gruppe"] != ""
+    assert not L.gruppe_dienst(sp, {"aktion": "dazu", "id": b, "ids": [x]}, ZEIT)["ok"]
+    alt = {k: w for k, w in L.speicher_sauber(sp).items() if not k.startswith("gruppen")}
+    assert not any(e["gruppe"] for e in L.speicher_sauber(alt)["geraete"].values())

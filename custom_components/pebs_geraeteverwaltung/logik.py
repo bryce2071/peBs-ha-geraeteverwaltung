@@ -23,6 +23,7 @@ from .const import (
     GARANTIE_DOKUMENTE,
     MAX_DOKUMENTE,
     MAX_EINTRAEGE,
+    MAX_GRUPPEN,
     MAX_MENGE,
     MAX_MONATE,
     MAX_NOTIZ,
@@ -316,7 +317,7 @@ def leeres_geraet(zeit: str = "") -> dict[str, Any]:
     return {"id": "", **dict.fromkeys(_TEXTE, ""), **dict.fromkeys(_DATEN), **dict.fromkeys(_URLS, ""),
             "kaufpreis": None, "menge": 1, "garantie_monate": None, "garantie_art": "garantie", "fall": None,
             "kauf_quelle": _kauf_quelle(None), "beleg_nicht": [], "beleg_gesucht": None, "zustand": "betrieb", "notiz": "", "weitere": [], "dokumente": [],
-            "ha_id": "", "garantie_id": "", "doks": [], "quelle": "hand", "archiviert": None, "angelegt": zeit,
+            "ha_id": "", "garantie_id": "", "gruppe": "", "doks": [], "quelle": "hand", "archiviert": None, "angelegt": zeit,
             "geaendert": zeit}
 
 
@@ -350,7 +351,7 @@ def geraet_sauber(roh: Any) -> dict[str, Any] | None:
         kaufpreis=round(preis, 2) if preis is not None and preis >= 0 else None,
         zustand=zustand if zustand in ZUSTAENDE else "betrieb", notiz=mehrzeilig(roh.get("notiz"), MAX_NOTIZ),
         weitere=weitere_sauber(roh.get("weitere")), dokumente=doks[:MAX_DOKUMENTE], ha_id=txt(roh.get("ha_id"), 64),
-        garantie_id=txt(roh.get("garantie_id"), 20),
+        garantie_id=txt(roh.get("garantie_id"), 20), gruppe=txt(roh.get("gruppe"), 20),
         doks=[d for d in (txt(x, 40) for x in roh.get("doks") or []) if re.fullmatch(r"d[0-9a-z]{2,39}", d)][:20],
         quelle=quelle if quelle in QUELLEN else "hand", archiviert=txt(roh.get("archiviert"), 40) or None,
         angelegt=txt(roh.get("angelegt"), 40), geaendert=txt(roh.get("geaendert"), 40))
@@ -370,7 +371,18 @@ def speicher_sauber(roh: Any) -> dict[str, Any]:
             verworfen[txt(k, 100)] = {"zeit": txt(v.get("zeit"), 40), "name": txt(v.get("name"))}
     if len(verworfen) > MAX_VERWORFEN:
         verworfen = dict(sorted(verworfen.items(), key=lambda kv: kv[1]["zeit"])[-MAX_VERWORFEN:])
-    return {"version": SPEICHER_VERSION, "geraete": geraete, "verworfen": verworfen,
+    gruppen = {}
+    for g in (r.get("gruppen") or {}).values() if isinstance(r.get("gruppen"), dict) else []:
+        gid, name = (txt(g.get("id"), 20), txt(g.get("name"))) if isinstance(g, dict) else ("", "")
+        if re.fullmatch(r"u[0-9a-z]{2,19}", gid) and name and any(e["gruppe"] == gid for e in geraete.values()):
+            gruppen[gid] = {"id": gid, "name": name, "angelegt": txt(g.get("angelegt"), 40),
+                            "geaendert": txt(g.get("geaendert"), 40)}
+    for e in geraete.values():
+        if e["gruppe"] not in gruppen:
+            e["gruppe"] = ""
+    nicht = [k for k in (nummer(x) for x in r.get("gruppen_nicht") or []) if k]
+    return {"version": SPEICHER_VERSION, "geraete": geraete, "verworfen": verworfen, "gruppen": gruppen,
+            "gruppen_nicht": list(dict.fromkeys(nicht))[-MAX_EINTRAEGE:],
             "garantie_uebernommen": txt(r.get("garantie_uebernommen"), 40),
             "einstellungen": einstellungen_sauber(r.get("einstellungen"))}
 
@@ -417,6 +429,11 @@ def _uebernehmen(e: dict[str, Any], d: dict[str, Any]) -> str:
         if (p is None and not leer(d["kaufpreis"])) or (p is not None and p < 0):
             return "Kaufpreis: bitte einen Betrag eintragen (z. B. 129,99)."
         e["kaufpreis"] = round(p, 2) if p is not None else None
+    elif not leer(d.get("einzelpreis")):  # gespeichert wird immer der Gesamtpreis
+        p = zahl_sauber(d["einzelpreis"])
+        if p is None or p < 0:
+            return "Einzelpreis: bitte einen Betrag eintragen (z. B. 129,99)."
+        e["kaufpreis"] = round(p * e["menge"], 2)
     if "zustand" in d:
         if txt(d["zustand"], 20) not in ZUSTAENDE:
             return "Unbekannter Zustand."
@@ -451,6 +468,10 @@ def geraet_setzen(sp: dict[str, Any], d: dict[str, Any], zeit: str, quelle: str 
         e["id"], e["quelle"] = neue_id(sp["geraete"]), quelle
     e["geaendert"] = zeit
     sp["geraete"][e["id"]] = e
+    if "gruppe" in d:
+        _in_gruppe(sp, e, txt(d["gruppe"]), zeit)
+    elif alt is None:
+        _gleiche_bestellung(sp, e)
     return {"ok": True, "id": e["id"], "neu": alt is None, "text": "Gespeichert."}
 
 
@@ -468,8 +489,158 @@ def geraet_aktion(sp: dict[str, Any], gid: str, aktion: str, zeit: str) -> dict[
         if e["ha_id"]:
             sp["verworfen"][f"ha:{e['ha_id']}"] = {"zeit": zeit, "name": e["name"]}
         del sp["geraete"][gid]
+        _gruppen_pruefen(sp, {e["gruppe"]})
         return {"ok": True, "id": gid, "text": f"„{e['name']}“ gelöscht."}
     return {"ok": False, "fehler": f"Unbekannte Aktion „{aktion}“."}
+
+
+# ---------------------------------------------------------------- Gruppen: mehrere Geräte, die als ein Teil gelten
+
+def _teile(sp: dict[str, Any], gid: str) -> list[dict[str, Any]]:
+    return [e for e in sp["geraete"].values() if gid and e["gruppe"] == gid]
+
+
+def _bestellung(e: dict[str, Any]) -> str:
+    k = nummer(e["bestellnummer"])
+    return k if len(k) >= 4 else ""
+
+
+def _gruppen_pruefen(sp: dict[str, Any], gids: set[str]) -> list[str]:
+    """Nach dem Herausnehmen: Aus einem einzelnen Teil wird wieder ein normales Gerät. Antwort: aufgelöste Gruppen."""
+    weg = []
+    for gid in gids & set(sp["gruppen"]):
+        teile = _teile(sp, gid)
+        if len(teile) < 2:
+            for e in teile:
+                e["gruppe"] = ""
+            weg.append(sp["gruppen"].pop(gid)["name"])
+    return weg
+
+
+def _neue_gruppe(sp: dict[str, Any], name: str, zeit: str) -> str:
+    gid = f"u{secrets.token_hex(4)}"
+    sp["gruppen"][gid] = {"id": gid, "name": name, "angelegt": zeit, "geaendert": zeit}
+    return gid
+
+
+def _in_gruppe(sp: dict[str, Any], e: dict[str, Any], wunsch: str, zeit: str) -> None:
+    """Feld ``gruppe`` beim Anlegen oder Ändern: Kennung oder Name – ein neuer Name legt die Gruppe an."""
+    vorher = e["gruppe"]
+    gid = wunsch if wunsch in sp["gruppen"] else next(
+        (g["id"] for g in sp["gruppen"].values() if g["name"].casefold() == wunsch.casefold()), "")
+    if wunsch and not gid and len(sp["gruppen"]) < MAX_GRUPPEN:
+        gid = _neue_gruppe(sp, wunsch, zeit)
+    e["gruppe"] = gid
+    if vorher != gid:
+        _gruppen_pruefen(sp, {vorher})
+
+
+def _gleiche_bestellung(sp: dict[str, Any], e: dict[str, Any]) -> None:
+    """Neues Gerät aus einer Bestellung, die schon eine Gruppe ist, kommt von selbst dazu."""
+    k = _bestellung(e)
+    if not k or k in sp["gruppen_nicht"] or e["gruppe"]:
+        return
+    gids = {x["gruppe"] for x in sp["geraete"].values() if x["gruppe"] and _bestellung(x) == k}
+    if len(gids) == 1:
+        e["gruppe"] = gids.pop()
+
+
+def _merken(sp: dict[str, Any], keys: set[str]) -> None:
+    """Diese Bestellungen nicht mehr als Gruppe vorschlagen."""
+    sp["gruppen_nicht"] = [*(k for k in sp["gruppen_nicht"] if k not in keys), *sorted(k for k in keys if k)]
+
+
+def gruppe_dienst(sp: dict[str, Any], d: dict[str, Any], zeit: str) -> dict[str, Any]:
+    """Gruppe anlegen oder ändern (``speichern``: Name und alle Teile), Teile dazunehmen oder herausnehmen, auflösen.
+    Die Geräte selbst ändern sich dabei nie."""
+    aktion = txt(d.get("aktion"), 20) or "speichern"
+    if aktion == "nicht":
+        if not (k := nummer(d.get("key"))):
+            return {"ok": False, "fehler": "Der Vorschlag fehlt."}
+        _merken(sp, {k})
+        return {"ok": True, "text": "Bleibt einzeln."}
+    gid, name = txt(d.get("id"), 20), txt(d.get("name"))
+    if gid and gid not in sp["gruppen"]:
+        return {"ok": False, "fehler": "Die Gruppe gibt es nicht mehr."}
+    roh = d.get("ids") if isinstance(d.get("ids"), list) else [d["ids"]] if not leer(d.get("ids")) else []
+    ids = list(dict.fromkeys(txt(x, 20) for x in roh))
+    if any(i not in sp["geraete"] for i in ids):
+        return {"ok": False, "fehler": "Eines der Geräte gibt es nicht mehr."}
+    teile = [sp["geraete"][i] for i in ids]
+    if aktion == "aufloesen":
+        if not gid:
+            return {"ok": False, "fehler": "Die Kennung der Gruppe fehlt."}
+        teile = _teile(sp, gid)
+        for e in teile:
+            e["gruppe"] = ""
+        _merken(sp, {_bestellung(e) for e in teile})
+        return {"ok": True, "text": f"Gruppe „{sp['gruppen'].pop(gid)['name']}“ aufgelöst – {len(teile)} Teile sind wieder einzeln."}
+    if aktion == "heraus":
+        if not teile:
+            return {"ok": False, "fehler": "Bitte ein Gerät auswählen."}
+        vorher = {e["gruppe"] for e in teile}
+        _merken(sp, {_bestellung(e) for e in teile if e["gruppe"]})
+        for e in teile:
+            e["gruppe"] = ""
+        weg = _gruppen_pruefen(sp, vorher)
+        return {"ok": True, "text": "Herausgenommen." + (f" Gruppe „{weg[0]}“ aufgelöst (nur noch ein Teil)." if weg else "")}
+    if aktion == "dazu":
+        if not gid or not teile:
+            return {"ok": False, "fehler": "Bitte Gruppe und Gerät auswählen."}
+        teile = [*_teile(sp, gid), *(e for e in teile if e["gruppe"] != gid)]
+    elif aktion != "speichern":
+        return {"ok": False, "fehler": f"Unbekannte Aktion „{aktion}“."}
+    elif gid and "ids" not in d:  # nur umbenennen
+        teile = _teile(sp, gid)
+    name = name or (sp["gruppen"][gid]["name"] if gid and "name" not in d else "")
+    if not name:
+        return {"ok": False, "fehler": "Bitte einen Namen für die Gruppe eintragen."}
+    if len(teile) < 2:
+        return {"ok": False, "fehler": "Eine Gruppe braucht mindestens zwei Teile. Zum Trennen gibt es „Auflösen“."}
+    if not gid:
+        if len(sp["gruppen"]) >= MAX_GRUPPEN:
+            return {"ok": False, "fehler": "Zu viele Gruppen."}
+        gid = _neue_gruppe(sp, name, zeit)
+    sp["gruppen"][gid].update(name=name, geaendert=zeit)
+    drin = {e["id"] for e in teile}
+    raus = [e for e in _teile(sp, gid) if e["id"] not in drin]
+    vorher = {e["gruppe"] for e in teile} - {gid}
+    for e in raus:
+        e["gruppe"] = ""
+    for e in teile:
+        e["gruppe"] = gid
+    _gruppen_pruefen(sp, vorher)
+    keys = {_bestellung(e) for e in teile}
+    sp["gruppen_nicht"] = [k for k in sp["gruppen_nicht"] if k not in keys]
+    _merken(sp, {_bestellung(e) for e in raus})
+    return {"ok": True, "id": gid, "text": "Gespeichert."}
+
+
+def gruppen_auswerten(sp: dict[str, Any], liste: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    aus = []
+    for g in sp["gruppen"].values():
+        alle = [x for x in liste if x["gruppe"] == g["id"]]
+        teile = [x for x in alle if not x["archiviert"]] or alle
+        bereiche = [x["bereich"] for x in teile if x["bereich"]]
+        aus.append({"id": g["id"], "name": g["name"], "ids": [x["id"] for x in alle],
+                    "bereich": max(bereiche, key=bereiche.count) if bereiche else ""})
+    return sorted(aus, key=lambda g: g["name"].casefold())
+
+
+def gruppen_vorschlagen(sp: dict[str, Any], liste: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """Mehrere Artikel mit derselben Bestellnummer, die noch nicht alle in einer Gruppe sind."""
+    je: dict[str, list[dict[str, Any]]] = {}
+    for x in liste:
+        if (k := _bestellung(x)) and not x["archiviert"] and k not in sp["gruppen_nicht"]:
+            je.setdefault(k, []).append(x)
+    aus = []
+    for k, teile in je.items():
+        gids = {x["gruppe"] for x in teile if x["gruppe"]}
+        if len(teile) < 2 or len(gids) > 1 or all(x["gruppe"] for x in teile):
+            continue
+        aus.append({"key": k, "bestellnummer": teile[0]["bestellnummer"], "haendler": teile[0]["haendler"],
+                    "kaufdatum": teile[0]["kaufdatum"], "gruppe": next(iter(gids), ""), "ids": [x["id"] for x in teile]})
+    return sorted(aus, key=lambda v: v["kaufdatum"] or "", reverse=True)
 
 
 def dokument_setzen(sp: dict[str, Any], d: dict[str, Any], zeit: str) -> dict[str, Any]:
@@ -504,7 +675,7 @@ def ergaenzen(e: dict[str, Any], werte: dict[str, Any]) -> list[str]:
     """Nur leere Felder füllen – was der Nutzer eingetragen hat, bleibt."""
     neu = []
     for k, w in werte.items():
-        if k in e and k not in ("id", "name", "weitere", "dokumente", "doks", "quelle", "fall", "kauf_quelle") and leer(e[k]) and not leer(w):
+        if k in e and k not in ("id", "name", "weitere", "dokumente", "doks", "quelle", "fall", "kauf_quelle", "gruppe") and leer(e[k]) and not leer(w):
             probe = {**e, k: w}
             if not _uebernehmen(probe, {k: w}):
                 e[k] = probe[k]
@@ -818,7 +989,10 @@ def garantie_speichern(sp: dict[str, Any], d: dict[str, Any], zeit: str) -> dict
         neu[sauber["id"]] = sauber
     if len({**sp["geraete"], **neu}) > MAX_EINTRAEGE:
         return {"ok": False, "fehler": "Zu viele Geräte."}
+    dazu = [e for i, e in neu.items() if i not in sp["geraete"]]
     sp["geraete"].update(neu)
+    for e in dazu:
+        _gleiche_bestellung(sp, e)
     if erstmals:
         sp["garantie_uebernommen"] = zeit
         if d.get("nur_admins"):
@@ -842,19 +1016,25 @@ def auswerten(sp: dict[str, Any], ha: list[dict[str, Any]], netz: dict[str, dict
         liste.append(x)
     liste.sort(key=lambda x: (bool(x["archiviert"]), (x["bereich"] or "zzz").casefold(), x["name"].casefold()))
     aktiv = [x for x in liste if not x["archiviert"]]
+
+    def anzahl(teile: Any) -> int:  # eine Gruppe zählt als ein Gerät
+        return len({x["gruppe"] or x["id"] for x in teile})
+
     benutzt = {x["bereich"] for x in liste if x["bereich"]}
     vorschlaege = vorschlaege_bilden(sp, ha, netz)
     return {
-        "geraete": liste, "vorschlaege": vorschlaege,
+        "geraete": liste, "vorschlaege": vorschlaege, "gruppen": gruppen_auswerten(sp, liste),
+        "gruppen_vorschlaege": gruppen_vorschlagen(sp, liste),
         "bereiche": [*BEREICHE, *sorted(benutzt - set(BEREICHE), key=str.casefold)],
         "standorte": sorted({x["standort"] for x in liste if x["standort"]} | {g["standort"] for g in ha if g.get(
             "standort")}, key=str.casefold),
         "zaehler": {
-            "geraete": len(aktiv), "archiv": len(liste) - len(aktiv), "vorschlaege": len(vorschlaege),
-            "garantie": sum(1 for x in aktiv if x["garantie"]["stand"] in ("aktiv", "bald")),
-            "bald": sum(1 for x in aktiv if x["garantie"]["stand"] == "bald"),
-            "unvollstaendig": sum(1 for x in aktiv if x["fehlt"]),
-            "defekt": sum(1 for x in aktiv if x["zustand"] in ("defekt", "reparatur")),
+            "geraete": anzahl(aktiv), "archiv": anzahl(x for x in liste if x["archiviert"]),
+            "vorschlaege": len(vorschlaege), "gruppen": len(sp["gruppen"]),
+            "garantie": anzahl(x for x in aktiv if x["garantie"]["stand"] in ("aktiv", "bald")),
+            "bald": anzahl(x for x in aktiv if x["garantie"]["stand"] == "bald"),
+            "unvollstaendig": anzahl(x for x in aktiv if x["fehlt"]),
+            "defekt": anzahl(x for x in aktiv if x["zustand"] in ("defekt", "reparatur")),
             "wert": round(sum(x["kaufpreis"] or 0 for x in aktiv), 2)},
     }
 

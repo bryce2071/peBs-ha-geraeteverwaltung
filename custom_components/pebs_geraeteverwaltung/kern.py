@@ -131,6 +131,7 @@ class Kern:
             "version": VERSION, "heute": dt_util.now().date().isoformat(), "stand": self.stand, "admin": admin,
             "einstellungen": self.sp["einstellungen"], "geraete": e.get("geraete") or [],
             "vorschlaege": (e.get("vorschlaege") or []) if admin else [], "zaehler": e.get("zaehler") or {},
+            "gruppen": e.get("gruppen") or [], "gruppen_vorschlaege": e.get("gruppen_vorschlaege") or [],
             "bereiche": e.get("bereiche") or [], "standorte": e.get("standorte") or [], "zustaende": ZUSTAENDE,
             "dok_arten": DOK_ARTEN, "personen": quellen.personen(self.hass), "verworfen": len(self.sp["verworfen"]),
             "paperless": self.paperless.zugang() is not None, "beleg_url": BELEG_URL,
@@ -174,6 +175,8 @@ class Kern:
                    else logik.geraet_aktion(self.sp, logik.txt(d.get("id"), 20), aktion, zeit))
             if erg.get("ok") and aktion == "speichern":
                 self._ip_ergaenzen(erg["id"])
+        elif name == "gruppe":
+            erg = logik.gruppe_dienst(self.sp, d, zeit)
         elif name == "garantie_speichern":
             erg = logik.garantie_speichern(self.sp, d, zeit)
         elif name == "dokument":
