@@ -13,7 +13,7 @@
  */
 (() => {
   const TAG = "pebs-geraeteverwaltung-karte";
-  const VERSION = "2.0.1";
+  const VERSION = "2.1.0";
   if (customElements.get(TAG)) return;
   const DOMAIN = "pebs_geraeteverwaltung";
   const HERKUNFT = "peBs Geräteverwaltung";
@@ -181,6 +181,14 @@
     .treffer { border-top:1px dashed var(--divider-color); padding:6px 0; font-size:.84rem; }
     .treffer:first-child { border-top:0; }
     .treffer .tt { display:flex; gap:6px; align-items:center; flex-wrap:wrap; }
+    button.k.zu-knopf { max-width:100%; min-width:0; }
+    .zu-knopf span { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+    .zu-liste { max-height:300px; overflow-y:auto; overscroll-behavior:contain; margin-top:6px; }
+    button.zu-treffer { display:block; width:100%; box-sizing:border-box; text-align:left; font:inherit; font-size:.86rem; color:inherit; background:none; border:0; border-top:1px solid var(--divider-color); padding:9px 8px; cursor:pointer; overflow-wrap:anywhere; }
+    button.zu-treffer:first-child { border-top:0; }
+    button.zu-treffer b { display:block; font-weight:500; }
+    button.zu-treffer.an { background:rgba(37,125,224,.12); }
+    button.zu-treffer:hover { background:rgba(127,127,127,.12); }
     .suche-box { border:1px solid var(--divider-color); border-radius:12px; padding:8px 10px; margin:6px 0; background:var(--secondary-background-color, rgba(127,127,127,.04)); }
     .ansicht { margin:6px 0 8px; }
     .ansicht .seiten { display:flex; flex-direction:column; gap:8px; align-items:center; overflow:auto; max-height:80vh; border:1px solid var(--divider-color); border-radius:10px; padding:6px; background:rgba(127,127,127,.08); }
@@ -2703,12 +2711,22 @@
       this._suchen = new Map(); // Dokumentsuche je Gerät
       this._ansichten = new Map(); // offene Dokumente: <id>:<pid>
       this._frage = null;
+      this._zuAuf = null; // offene Auswahl „Gehört zu …“: { key, text }
+      this._zuWahl = new Map(); // gewähltes Gerät je Vorschlag
       this._vMehr = 30;
       this.shadowRoot.addEventListener("click", (e) => this._klick(e));
       this.shadowRoot.addEventListener("change", (e) => this._aenderung(e));
       this.shadowRoot.addEventListener("input", (e) => this._aenderung(e));
       this.shadowRoot.addEventListener("keydown", (e) => {
         if (e.key === "Enter" && e.target.dataset?.ds !== undefined) { e.preventDefault(); this._a_suchen(e.target.dataset.ds); }
+        if (this._zuAuf && e.target.dataset?.zuSuche !== undefined) {
+          if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); this._zuAuf = null; this._darstellen(); }
+          if (e.key === "Enter") { // genau ein Treffer: übernehmen
+            e.preventDefault();
+            const t = this._zuTreffer((this._d.geraete || []).filter((x) => !x.archiviert));
+            if (t.length === 1) this._a_zuWahl(t[0].id, "", { dataset: { key: this._zuAuf.key } });
+          }
+        }
       });
     }
 
@@ -2872,6 +2890,15 @@
         return;
       }
       if (el.dataset.ds !== undefined) { const s = this._suchen.get(el.dataset.ds); if (s) s.text = el.value; return; }
+      if (el.dataset.zuSuche !== undefined) { // nur die Treffer neu zeichnen, das Feld bleibt stehen
+        const v = (this._d?.vorschlaege || []).find((y) => y.key === this._zuAuf?.key);
+        const liste = el.closest(".suche-box")?.querySelector(".zu-liste");
+        if (e.type !== "input" || !v || !liste) return;
+        this._zuAuf.text = el.value;
+        liste.innerHTML = this._zuTrefferHtml(v, this._d.geraete.filter((x) => !x.archiviert));
+        liste.scrollTop = 0;
+        return;
+      }
       if (el.dataset.suche !== undefined && e.type === "input") {
         this._suche = el.value;
         clearTimeout(this._sucheTimer);
@@ -2888,8 +2915,8 @@
     // ------------------------------------------------------------------ Daten
     _geraet(id) { return (this._d?.geraete || []).find((x) => x.id === id || x.gid === id) || null; }
 
-    _passt(texte) {
-      const woerter = this._suche.toLowerCase().split(/\s+/).filter(Boolean);
+    _passt(texte, suche = this._suche) {
+      const woerter = suche.toLowerCase().split(/\s+/).filter(Boolean);
       const t = texte.filter(Boolean).join(" ").toLowerCase();
       return woerter.every((w) => t.includes(w));
     }
@@ -3050,9 +3077,31 @@
         ${zeigen.map((v) => { const w = v.werte; return `<div class="beleg" data-anker="v:${esc(v.key)}"><div class="bt"><ha-icon icon="${iconVon(w.bereich)}"></ha-icon><b>${esc(w.name)}</b></div>
           <div class="klein">${esc([[w.hersteller, w.modell].filter(Boolean).join(" "), w.seriennummer ? `SN ${w.seriennummer}` : "", w.standort, w.ip, v.integration].filter(Boolean).join(" · "))}</div>
           <div class="knoepfe treffer" style="border:0;padding:0"><button class="k mini haupt" data-aktion="vorschlag|uebernehmen" data-key="${esc(v.key)}"><ha-icon icon="mdi:plus"></ha-icon>Übernehmen</button><button class="k mini" data-aktion="vorschlag|verwerfen" data-key="${esc(v.key)}"><ha-icon icon="mdi:eye-off-outline"></ha-icon>Ausblenden</button>
-          ${geraete.length ? `<select data-zu aria-label="Mit vorhandenem Gerät verknüpfen"><option value="">Gehört zu …</option>${geraete.map((x) => `<option value="${esc(x.id)}"${v.gleich === x.id ? " selected" : ""}>${esc(x.name)}</option>`).join("")}</select>${`<button class="k mini" data-aktion="vorschlag|verknuepfen" data-key="${esc(v.key)}"><ha-icon icon="mdi:link-variant"></ha-icon>Verknüpfen</button>`}` : ""}</div>${v.gleich ? `<div class="klein" style="color:${ORANGE}">${v.sicher ? "Gleiche Seriennummer wie" : "Ähnlich wie"} „${esc(this._geraet(v.gleich)?.name || "")}“</div>` : ""}</div>`; }).join("") || `<div class="leer">${this._suche ? "Nichts gefunden." : "Keine Vorschläge."}</div>`}
+          ${geraete.length ? this._zuKnopfHtml(v) : ""}</div>${geraete.length && this._zuAuf?.key === v.key ? this._zuListeHtml(v, geraete) : ""}${v.gleich ? `<div class="klein" style="color:${ORANGE}">${v.sicher ? "Gleiche Seriennummer wie" : "Ähnlich wie"} „${esc(this._geraet(v.gleich)?.name || "")}“</div>` : ""}</div>`; }).join("") || `<div class="leer">${this._suche ? "Nichts gefunden." : "Keine Vorschläge."}</div>`}
         ${liste.length > zeigen.length ? `<div class="knoepfe"><button class="k" data-aktion="vMehr"><ha-icon icon="mdi:chevron-down"></ha-icon>Weitere ${Math.min(30, liste.length - zeigen.length)} von ${liste.length - zeigen.length} zeigen</button></div>` : ""}
         ${this._d.verworfen ? `<div class="knoepfe"><button class="k mini" data-aktion="vorschlag|wieder"><ha-icon icon="mdi:restore"></ha-icon>${this._d.verworfen} ausgeblendete wieder zeigen</button></div>` : ""}`;
+    }
+
+    // „Gehört zu …“: Knopf mit dem gewählten Gerät, darunter bei Bedarf Suchfeld und Trefferliste
+    _zuGewaehlt(v) { return this._geraet(this._zuWahl.has(v.key) ? this._zuWahl.get(v.key) : v.gleich); }
+
+    _zuKnopfHtml(v) {
+      const x = this._zuGewaehlt(v);
+      const auf = this._zuAuf?.key === v.key;
+      return `<button class="k mini zu-knopf" data-aktion="zuAuf" data-key="${esc(v.key)}" aria-expanded="${auf}" title="Mit vorhandenem Gerät verknüpfen"><span>${x ? esc(x.name) : "Gehört zu …"}</span><ha-icon icon="${auf ? "mdi:chevron-up" : "mdi:chevron-down"}"></ha-icon></button><button class="k mini" data-aktion="vorschlag|verknuepfen" data-key="${esc(v.key)}"><ha-icon icon="mdi:link-variant"></ha-icon>Verknüpfen</button>`;
+    }
+
+    _zuListeHtml(v, geraete) {
+      return `<div class="suche-box"><div class="such"><input type="search" data-zu-suche data-fokus="zu:${esc(v.key)}" value="${esc(this._zuAuf.text)}" placeholder="Gerät suchen: Name, Hersteller, Modell, Standort …" aria-label="Gerät suchen" autocomplete="off"></div><div class="zu-liste">${this._zuTrefferHtml(v, geraete)}</div></div>`;
+    }
+
+    _zuTreffer(geraete) {
+      return geraete.filter((x) => this._passt([x.name, x.hersteller, x.modell, x.artikelnummer, x.seriennummer, x.bereich, x.standort, x.ip, x.person], this._zuAuf.text));
+    }
+
+    _zuTrefferHtml(v, geraete) {
+      const wahl = this._zuGewaehlt(v)?.id;
+      return this._zuTreffer(geraete).map((x) => `<button class="zu-treffer ${x.id === wahl ? "an" : ""}" data-aktion="zuWahl|${esc(x.id)}" data-key="${esc(v.key)}"><b>${esc(x.name)}</b><span class="klein">${esc([[x.hersteller, x.modell].filter(Boolean).join(" "), x.bereich, x.standort].filter(Boolean).join(" · "))}</span></button>`).join("") || `<div class="klein" style="padding:8px">Kein Gerät gefunden.</div>`;
     }
 
     // ------------------------------------------------------------------ Formular
@@ -3115,7 +3164,7 @@
         "<b>Kauf und Garantie (neu in 2.0):</b> Kaufdatum, Kaufpreis, Lieferant, Garantiedauer, Garantieende und Garantiefall trägst du hier am Gerät ein. Die <b>Garantieliste entsteht daraus von selbst</b> – jedes Gerät mit Kaufdatum oder Garantieangabe steht dort. Das Garantieende wird aus Kaufdatum (oder Garantiestart) und Dauer berechnet; steht auf der Garantiekarte ein festes Datum, trag es direkt ein.",
         "<b>Rechnung:</b> Dokumente mit der Art „Rechnung / Kassenzettel“ oder „Garantiekarte“ sind auch in der Garantieliste der Beleg. „Rechnung hochladen“ springt in den peBs Assistenten; sobald das Dokument in Paperless ist, kommt es von selbst ans Gerät.",
         "<b>IP-Adresse:</b> ein freies Feld. Beim Tippen erscheinen die Adressen aus der FRITZ!Box als Auswahl, und bei bekannter MAC-Adresse wird ein leeres Feld beim Speichern einmal gefüllt. Danach ändert sich nichts mehr von selbst: keine Prüfung, keine Abfragen.",
-        "<b>Vorschläge:</b> Geräte aus Home Assistant. „Übernehmen“ legt das Gerät an, „Gehört zu …“ mit „Verknüpfen“ ergänzt ein vorhandenes (nur leere Felder), „Ausblenden“ nimmt den Vorschlag weg. Nichts kommt ohne dein Zutun in die Liste.",
+        "<b>Vorschläge:</b> Geräte aus Home Assistant. „Übernehmen“ legt das Gerät an, „Gehört zu …“ mit „Verknüpfen“ ergänzt ein vorhandenes (nur leere Felder). <b>Neu in 2.1:</b> „Gehört zu …“ öffnet ein Suchfeld – tippe einen Teil von Name, Hersteller, Modell, Bereich oder Standort und wähle das Gerät aus der Liste. „Ausblenden“ nimmt den Vorschlag weg. Nichts kommt ohne dein Zutun in die Liste.",
         "<b>Handbuch:</b> als Link eintragen oder das PDF aus Paperless unter „Dokument suchen“ zuordnen und als „Handbuch“ markieren.",
         "<b>Angaben fehlen:</b> Die Kachel oben zeigt Geräte ohne Seriennummer, Kaufdatum, Rechnung, Garantie oder Handbuch. Ein Tipp filtert die Liste, ein Tipp auf „Geräte“ zeigt wieder alle.",
         "<b>Ausmustern:</b> für verkaufte, verschenkte oder entsorgte Geräte – sie zählen nicht mehr mit, bleiben aber nachschlagbar.",
@@ -3387,12 +3436,28 @@
       this._meldung(gut ? "Kopiert." : "Kopieren ging nicht.", !gut);
     }
 
+    _a_zuAuf(_w, _x, knopf) {
+      const key = knopf.dataset.key;
+      const auf = this._zuAuf?.key !== key;
+      this._zuAuf = auf ? { key, text: "" } : null;
+      if (auf) { this._scrollZu = `v:${key}`; this._scrollOben = true; } // nach oben, damit die Treffer über der Tastatur stehen
+      this._darstellen();
+      if (auf) this.shadowRoot.querySelector("[data-zu-suche]")?.focus({ preventScroll: true });
+    }
+
+    _a_zuWahl(id, _x, knopf) {
+      this._zuWahl.set(knopf.dataset.key, id);
+      this._zuAuf = null;
+      this._darstellen();
+    }
+
     async _a_vorschlag(aktion, _x, knopf) {
       const key = knopf.dataset.key || "";
       const daten = { aktion: aktion === "verknuepfen" ? "uebernehmen" : aktion, key };
       if (aktion === "verknuepfen") {
-        daten.zu = knopf.parentNode.querySelector("[data-zu]")?.value || "";
-        if (!daten.zu) return this._sp.speichern(knopf, async () => "Bitte links das Gerät auswählen.");
+        const v = (this._d.vorschlaege || []).find((y) => y.key === key);
+        daten.zu = (v && this._zuGewaehlt(v)?.id) || "";
+        if (!daten.zu) return this._sp.speichern(knopf, async () => "Bitte zuerst bei „Gehört zu …“ das Gerät auswählen.");
       }
       return this._speichern(knopf, "vorschlag", daten);
     }

@@ -5,7 +5,7 @@ Home-Assistant-Integration mit Karte: alle Geräte im Haus an einer Stelle.
 - **Je Gerät:** Name, Verwendungsbereich, Standort, Hersteller, Modell, Serien- und Artikelnummer, Zustand, Kaufpreis,
   Kaufdatum, Lieferant, Garantie, Link zum Handbuch, Bedienoberfläche, IP- und MAC-Adresse, Softwareversion, Notiz,
   beliebige weitere Angaben und Dokumente aus Paperless-ngx.
-- **Vorschläge** aus Home Assistant. Nichts wird ohne Zustimmung eingetragen.
+- **Vorschläge** aus Home Assistant, mit Suchfeld beim Verknüpfen („Gehört zu …“). Nichts wird ohne Zustimmung eingetragen.
 - **Aus Dokumenten:** „Als Gerät übernehmen“ im peBs Assistenten (ab 1.81.0).
 - **Führend für die Garantie:** Kaufdaten und Garantie stehen am Gerät. peBs Garantieablaufliste (ab 2.0.0) entsteht
   daraus; ihre bisherigen Einträge werden einmalig übernommen.
