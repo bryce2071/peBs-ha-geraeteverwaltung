@@ -13,7 +13,7 @@
  */
 (() => {
   const TAG = "pebs-geraeteverwaltung-karte";
-  const VERSION = "2.6.0";
+  const VERSION = "2.7.0";
   if (customElements.get(TAG)) return;
   const DOMAIN = "pebs_geraeteverwaltung";
   const HERKUNFT = "peBs Geräteverwaltung";
@@ -202,6 +202,9 @@
     .kat-knopf span.leer-wert { color:var(--secondary-text-color); }
     .kat-knopf ha-icon { --mdc-icon-size:18px; flex:none; }
     .kat .suche-box { margin-top:6px; }
+    .klappen { display:flex; justify-content:flex-end; flex-wrap:wrap; gap:6px; margin:8px 0 0; }
+    h3.bereich button.klapp { border:0; background:transparent; color:var(--primary-color); cursor:pointer; padding:2px 6px; border-radius:8px; display:inline-flex; flex:none; }
+    h3.bereich button.klapp:hover { background:rgba(127,127,127,.15); }
     ha-card.wahl { overflow:clip; } /* sonst haftet die Leiste nicht am oberen Rand */
     .mehr-leiste { position:sticky; z-index:3; display:flex; flex-wrap:wrap; gap:6px; align-items:center; margin:8px 0; padding:8px 10px; border-radius:12px; border:1px solid var(--primary-color); background:var(--card-background-color); box-shadow:0 2px 6px rgba(0,0,0,.18); }
     .mehr-leiste b { flex:1 1 auto; font-size:.9rem; }
@@ -2742,6 +2745,7 @@
       this._zuAuf = null; // offene Auswahl „Gehört zu …“: { key, text }
       this._gf = null; // offenes Formular einer Gruppe: { id, bei, key, name, text, ids, oben, nummern }
       this._gvAuf = false;
+      this._eben = ""; // zuletzt gespeichertes Gerät (Marke „✓ gespeichert“)
       this._mehr = null; // Mehrfachauswahl: { ids, werte: { bereich, kategorie, zustand }, kat }
       this._zuWahl = new Map(); // gewähltes Gerät je Vorschlag
       this._vMehr = 30;
@@ -3087,11 +3091,19 @@
         bereiche.get(b).push(e);
       }
       const ohne = (b) => (b === "Ohne Bereich" ? 0 : 1);
-      return (archiv || this._mehr ? "" : this._zusammenHtml()) + [...bereiche].sort(([a], [b]) => ohne(b) - ohne(a) || a.localeCompare(b, "de")).map(([b, l]) => {
+      const klappen = this._suche ? "" : `<div class="klappen"><button class="k mini" data-aktion="alleBereiche|auf" data-namen="${esc(JSON.stringify([...bereiche.keys()]))}"><ha-icon icon="mdi:unfold-more-horizontal"></ha-icon>Alle ausklappen</button><button class="k mini" data-aktion="alleBereiche|zu" data-namen="${esc(JSON.stringify([...bereiche.keys()]))}"><ha-icon icon="mdi:unfold-less-horizontal"></ha-icon>Alle einklappen</button></div>`;
+      return (archiv || this._mehr ? "" : this._zusammenHtml()) + klappen + [...bereiche].sort(([a], [b]) => ohne(b) - ohne(a) || a.localeCompare(b, "de")).map(([b, l]) => {
         const zu = this._zu.has(b) && !this._suche;
         l.sort((p, q) => p.name.localeCompare(q.name, "de"));
-        return `<h3 class="bereich" data-aktion="bereich|${esc(b)}" data-anker="b:${esc(b)}"><ha-icon icon="${iconVon(b)}"></ha-icon><span>${esc(b)}</span><span class="klein">${l.length}</span>${this._mehr ? this._wahlKnopf(l.flatMap((e) => (e.g ? e.teile : [e.x]))) : ""}<ha-icon icon="mdi:chevron-${zu ? "down" : "up"}"></ha-icon></h3>${zu ? "" : l.map((e) => (e.g ? this._paketHtml(e.g, e.teile, archiv) : this._geraetHtml(e.x))).join("")}`;
+        return `<h3 class="bereich" data-aktion="bereich|${esc(b)}" data-anker="b:${esc(b)}"><ha-icon icon="${iconVon(b)}"></ha-icon><span>${esc(b)}</span><span class="klein">${l.length}</span>${this._mehr ? this._wahlKnopf(l.flatMap((e) => (e.g ? e.teile : [e.x]))) : this._klappKnopf(l.map((e) => (e.g || e.x).id), zu, b)}<ha-icon icon="mdi:chevron-${zu ? "down" : "up"}"></ha-icon></h3>${zu ? "" : l.map((e) => (e.g ? this._paketHtml(e.g, e.teile, archiv) : this._geraetHtml(e.x))).join("")}`;
       }).join("");
+    }
+
+    // Alles auf- oder zuklappen, was direkt in einem Bereich (bzw. in einer Gruppe) steht
+    _klappKnopf(ids, zu, bereich) {
+      const alleAuf = !zu && ids.every((id) => this._offen.has(id));
+      const text = alleAuf ? "Alle Geräte in diesem Bereich einklappen" : "Alle Geräte in diesem Bereich ausklappen";
+      return `<button class="klapp" data-aktion="alleDrin|${alleAuf ? "zu" : "auf"}" data-ids="${esc(ids.join(" "))}" data-bereich="${esc(bereich)}" title="${text}" aria-label="${text}"><ha-icon icon="mdi:unfold-${alleAuf ? "less" : "more"}-horizontal"></ha-icon></button>`;
     }
 
     // ------------------------------------------------------------------ Mehrfachauswahl
@@ -3142,6 +3154,7 @@
         <div class="zeile" ${this._mehr ? `data-aktion="wahl" data-ids="${esc(treffer.map((x) => x.id).join(" "))}" role="checkbox" aria-checked="${gew === treffer.length ? "true" : gew ? "mixed" : "false"}"` : `data-aktion="auf|${esc(g.id)}"`}><ha-icon class="st" icon="${this._mehr ? `mdi:${gew === treffer.length ? "checkbox-marked" : gew ? "minus-box" : "checkbox-blank-outline"}` : "mdi:package-variant-closed"}" style="color:var(--primary-color)"></ha-icon>
           <div class="mitte"><div class="titel">${esc(g.name)}</div>${unter ? `<div class="unter">${esc(unter)}</div>` : ""}<div>${marken}</div></div>
           <div class="rechts"><span class="preis">${preise.length ? esc(eur(preise.reduce((n, x) => n + x.kaufpreis, 0))) : ""}</span><ha-icon class="pfeil" icon="mdi:chevron-${auf ? "up" : "down"}"></ha-icon></div></div>
+        ${auf && !this._mehr && zeigen.length > 1 ? `<div class="klappen" style="margin:0 12px 6px"><button class="k mini" data-aktion="alleDrin|auf" data-ids="${esc(zeigen.map((x) => x.id).join(" "))}"><ha-icon icon="mdi:unfold-more-horizontal"></ha-icon>Artikel ausklappen</button><button class="k mini" data-aktion="alleDrin|zu" data-ids="${esc(zeigen.map((x) => x.id).join(" "))}"><ha-icon icon="mdi:unfold-less-horizontal"></ha-icon>Artikel einklappen</button></div>` : ""}
         ${zeigen.length ? `<div class="teile">${zeigen.map((x) => this._geraetHtml(x)).join("")}${zeigen.length < alle.length ? `<div class="klein">${alle.length - zeigen.length} weitere Artikel der Gruppe passen nicht zur Suche.</div>` : ""}</div>` : ""}
         ${auf && !this._mehr ? `<div class="details">${bearbeiten ? this._gruppeFormHtml() : `<div class="knoepfe"><button class="k haupt" data-aktion="grBearbeiten|${esc(g.id)}"><ha-icon icon="mdi:pencil-outline"></ha-icon>Gruppe bearbeiten</button><button class="k" data-aktion="grFrage|${esc(g.id)}"><ha-icon icon="mdi:link-variant-off"></ha-icon>Auflösen</button></div>`}
           ${this._frage === g.id ? `<div class="frage"><b>Gruppe „${esc(g.name)}“ auflösen?</b><div class="klein">Alle Artikel bleiben mit ihren Angaben erhalten und stehen wieder einzeln in der Liste.</div><div class="knoepfe"><button class="k haupt" data-aktion="grAufloesen|${esc(g.id)}">Auflösen</button><button class="k" data-aktion="frage|">Abbrechen</button></div></div>` : ""}</div>` : ""}</div>`;
@@ -3183,7 +3196,7 @@
       const hm = [x.hersteller, x.modell].filter(Boolean).join(" ");
       const unter = [hm && !x.name.toLowerCase().includes(hm.toLowerCase()) ? hm : "", x.standort, x.haendler, packungText(x), x.seriennummer ? `SN ${x.seriennummer}` : "", x.ip].filter(Boolean).join(" · ");
       const g = x.garantie;
-      const marken = [x.archiviert ? `<span class="marke">ausgemustert</span>` : x.zustand !== "betrieb" ? `<span class="marke ${x.zustand === "reserve" ? "blau" : "rot"}">${esc(x.zustand_text)}</span>` : "",
+      const marken = [this._eben === x.id ? `<span class="marke gruen">✓ gespeichert</span>` : "", x.archiviert ? `<span class="marke">ausgemustert</span>` : x.zustand !== "betrieb" ? `<span class="marke ${x.zustand === "reserve" ? "blau" : "rot"}">${esc(x.zustand_text)}</span>` : "",
         ["aktiv", "bald"].includes(g.stand) ? `<span class="marke ${g.stand === "bald" ? "orange" : "gruen"}">Garantie bis ${esc(datum(g.ende))}</span>` : g.stand === "abgelaufen" ? `<span class="marke">Garantie abgelaufen</span>` : "",
         x.fall ? `<span class="marke blau">Garantiefall</span>` : ""].join(" ");
       return `<div class="eintrag ${auf ? "auf" : ""} ${gew ? "gewaehlt" : ""} ${x.zustand === "defekt" ? "s-defekt" : ""}" data-anker="e:${esc(x.id)}" data-id="${esc(x.id)}">
@@ -3389,6 +3402,8 @@
         "<b>Angaben am Gerät (neu in 2.2):</b> Aufgeklappt steht jede Angabe in einem eigenen Kästchen – oben klein, was es ist, direkt darunter kräftig der Wert. Der farbige Strich links trennt die Angaben voneinander.",
         "<b>Neues Gerät:</b> mit <b>+</b> oben. Pflicht ist nur der Name. Was in kein Feld passt (Nennleistung, Netzeinstellung …), kommt unter „Weitere Angaben“.",
         "<b>Bereich und Gerätekategorie (neu in 2.4):</b> „Bereich“ (früher „Verwendungsbereich“) sagt, wofür das Gerät ist, die „Gerätekategorie“, was es ist – z. B. Steckdose, Kontaktsensor oder Poolartikel. Beim Bearbeiten öffnet ein Tipp auf die Kategorie eine Liste mit Suchfeld. Fehlt etwas, tippe den neuen Namen ein und wähle „… neu anlegen“ – nach dem Speichern steht er bei allen Geräten zur Auswahl, solange mindestens ein Gerät ihn hat. Bei neuen Geräten aus Vorschlägen und Dokumenten wird die Kategorie vorausgefüllt, wenn sie am Namen oder Modell zu erkennen ist. Die Suche oben findet auch Kategorien.",
+        "<b>Alles auf- und zuklappen (neu in 2.7):</b> „Alle ausklappen“ und „Alle einklappen“ über der Liste gelten für die Bereiche. Das Doppelpfeil-Zeichen an der Überschrift eines Bereichs klappt alle Geräte und Gruppen darin auf oder zu, „Artikel ausklappen“ und „Artikel einklappen“ in einer geöffneten Gruppe deren Artikel.",
+        "<b>Liste durcharbeiten (neu in 2.7):</b> Nach dem Speichern klappt das Gerät zu und bekommt die Marke „✓ gespeichert“. Die Liste bleibt stehen, das nächste Gerät steht gleich darunter – auch wenn das gespeicherte durch einen neuen Bereich an eine andere Stelle gewandert ist. Nur ein neu angelegtes Gerät wird noch angesprungen.",
         "<b>Packungen mit mehreren Stück (neu in 2.6):</b> „Anzahl“ ist die Zahl der gekauften Packungen – wie auf Bestellung und Rechnung. „Stück je Packung“ sagt, wie viele darin sind. Bei 2 × 3er-Pack steht in der Liste „6 × …“ und klein darunter „2 × 3er-Pack“; unter „Kauf“ kommt der Stückpreis dazu, der Gesamtpreis bleibt gleich. Angaben wie „3er-Pack“, „3er Set“, „3 Stück“ oder „Pack of 3“ im Namen werden bei neuen Geräten erkannt, bei den vorhandenen einmalig beim Update. Was du selbst einträgst, geht vor. Der Originaltitel bleibt gespeichert und steht aufgeklappt unter „Gerät“.",
         "<b>Mehrere Geräte auf einmal ändern (neu in 2.5):</b> „Mehrere ändern“ neben den Reitern zeigt Kästchen vor den Geräten. Antippen wählt aus, „Alle“ an der Überschrift nimmt den ganzen Bereich, „Alle in der Liste“ alles, was gerade zu sehen ist – am schnellsten zuerst suchen, dann alle auswählen. Oben Bereich, Gerätekategorie und/oder Zustand wählen und „Anwenden“; was auf „nicht ändern“ steht, bleibt. „Nicht mehr in Verwendung“ verschiebt nach „Ausgemustert“; dort ausgewählt und auf „in Betrieb“ gesetzt, kommen die Geräte zurück. „Fertig“ beendet die Auswahl.",
         "<b>Aus einem Dokument:</b> Im peBs Assistenten steht unter jedem ausgewerteten Dokument „Als Gerät übernehmen“. Seriennummer, Modell, Kaufpreis usw. kommen aus den Eckdaten, das Dokument hängt gleich am Gerät. Gibt es das Gerät schon (gleiche Seriennummer), werden nur leere Felder ergänzt.",
@@ -3596,14 +3611,53 @@
     _a_formWeg() { this._form = null; this._darstellen(); }
     _a_weitere() { this._form?.weitere.push({ name: "", wert: "" }); this._darstellen(); }
 
+    _zuklappen(id) {
+      this._offen.delete(id);
+      if (this._form?.id === id) this._form = null;
+      if (this._gf && (this._gf.id === id || this._gf.bei === id)) this._gf = null;
+      this._suchen.delete(id);
+      for (const k of [...this._ansichten.keys()]) if (k.startsWith(`${id}:`)) this._ansichtAuf(...k.split(":"), false);
+    }
+
+    _a_alleBereiche(was, _x, el) {
+      for (const b of JSON.parse(el.dataset.namen || "[]")) { if (was === "zu") this._zu.add(b); else this._zu.delete(b); }
+      this._darstellen();
+    }
+
+    _a_alleDrin(was, _x, el) {
+      const formId = this._form?.id;
+      for (const id of (el.dataset.ids || "").split(" ").filter(Boolean)) {
+        if (was === "auf") this._offen.add(id);
+        else if (id !== formId) this._zuklappen(id); // was gerade bearbeitet wird, bleibt offen
+      }
+      if (el.dataset.bereich !== undefined) this._zu.delete(el.dataset.bereich);
+      this._darstellen();
+    }
+
+    // Nach dem Speichern bleibt die Liste stehen, auch wenn das Gerät in einen anderen Bereich wandert: Was danach kommt,
+    // rückt an diese Stelle – mit einer Zeile Platz darüber für das eben gespeicherte Gerät, falls es dort bleibt.
+    _stelleHalten(id) {
+      const wurzel = this.shadowRoot;
+      const p = PebsPosition.gebunden.get(wurzel);
+      const el = wurzel.querySelector(`[data-anker="${CSS.escape(`e:${id}`)}"]`);
+      if (!p || !el) return;
+      const alle = [...wurzel.querySelectorAll('[data-anker^="e:"], [data-anker^="b:"]')].filter((n) => n !== el && !el.contains(n));
+      const danach = alle.filter((n) => el.compareDocumentPosition(n) & Node.DOCUMENT_POSITION_FOLLOWING);
+      const davor = alle.filter((n) => el.compareDocumentPosition(n) & Node.DOCUMENT_POSITION_PRECEDING).reverse();
+      const kopf = PebsPosition.kopf(this) + 8;
+      const oben = Math.max(kopf, Math.min(el.getBoundingClientRect().top, kopf + (window.innerHeight - kopf) * 0.4));
+      const zeile = (el.querySelector(".zeile")?.getBoundingClientRect().height || 60) + 10;
+      const merk = (n, top) => ({ sel: `[data-anker="${CSS.escape(n.dataset.anker)}"]`, nr: 0, top });
+      const jetzt = Date.now();
+      p.loslassen(false);
+      p.halt = { kette: [...danach.slice(0, 8).map((n) => merk(n, oben + zeile)), ...davor.slice(0, 8).map((n) => merk(n, oben))],
+        seit: jetzt, ende: jetzt + PebsPosition.FENSTER, max: jetzt + PebsPosition.MAX, hoehe: this.getBoundingClientRect().height || 0 };
+      p.wecker();
+    }
+
     _a_auf(id) {
-      if (this._offen.has(id)) {
-        this._offen.delete(id);
-        if (this._form?.id === id) this._form = null;
-        if (this._gf && (this._gf.id === id || this._gf.bei === id)) this._gf = null;
-        this._suchen.delete(id);
-        for (const k of [...this._ansichten.keys()]) if (k.startsWith(`${id}:`)) this._ansichtAuf(...k.split(":"), false);
-      } else { this._offen.add(id); this._scrollZu = `e:${id}`; }
+      if (this._offen.has(id)) this._zuklappen(id);
+      else { this._offen.add(id); this._scrollZu = `e:${id}`; }
       this._darstellen();
     }
 
@@ -3707,8 +3761,10 @@
       delete daten.einzelpreis; // gespeichert wird der Gesamtpreis
       if (f.id) daten.id = f.id;
       return this._speichern(knopf, "geraet", daten, (r) => {
+        this._eben = r?.id || "";
+        if (f.id) { this._stelleHalten(f.id); this._zuklappen(f.id); } // stehen bleiben, das nächste Gerät folgt
+        else if (r?.id) { this._offen.add(r.id); this._scrollZu = `e:${r.id}`; }
         this._form = null;
-        if (r?.id) { this._offen.add(r.id); this._scrollZu = `e:${r.id}`; }
         if (!f.id) { this._reiter = "geraete"; this._nur = ""; this._suche = ""; }
       });
     }

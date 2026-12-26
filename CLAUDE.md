@@ -33,6 +33,8 @@
 - `kaufpreis` ist immer der Gesamtpreis (Anzahl × Einzelpreis); `einzelpreis` gibt es nur als Eingabe des Dienstes `geraet`.
 - `bereich` heißt überall „Bereich“ (nicht mehr Verwendungsbereich). `kategorie` (ab 2.4.0): was für ein Gerät es ist;
   Auswahl `KATEGORIEN` plus benutzte eigene Werte. Geraten (`kategorie_raten`) wird nur bei neuen Geräten.
+- Nach dem Speichern eines vorhandenen Geräts nicht hinterherspringen (ab 2.7.0, `_stelleHalten`): Der Nutzer arbeitet die
+  Liste von oben nach unten durch, das nächste Gerät soll an dieser Stelle stehen.
 - Packungen (ab 2.6.0): `menge` = gekaufte Packungen (wie Bestellung und Rechnung), `packung` = Stück je Packung. `name` bleibt
   der Originaltitel (Zuordnung zur Bestellliste); gezeigt werden `stueck` und `anzeige` aus `auswerten`. Erkannt wird nur bei
   neuen Geräten und einmalig beim Update (`packung_erkannt`), nie über Eingetragenes hinweg.
