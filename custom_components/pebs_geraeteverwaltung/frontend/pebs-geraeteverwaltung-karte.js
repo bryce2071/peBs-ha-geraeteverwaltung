@@ -13,7 +13,7 @@
  */
 (() => {
   const TAG = "pebs-geraeteverwaltung-karte";
-  const VERSION = "2.1.0";
+  const VERSION = "2.2.0";
   if (customElements.get(TAG)) return;
   const DOMAIN = "pebs_geraeteverwaltung";
   const HERKUNFT = "peBs Geräteverwaltung";
@@ -127,12 +127,16 @@
     .marke.rot { background:rgba(219,68,55,.14); color:#c62828; }
     .marke.blau { background:rgba(37,125,224,.14); color:#257de0; }
     .details { padding:0 12px 12px; cursor:default; }
-    .werte { display:grid; grid-template-columns:repeat(auto-fill, minmax(min(250px, 100%), 1fr)); gap:2px 16px; font-size:.84rem; margin:2px 0 8px; }
-    .werte > div { display:flex; justify-content:space-between; gap:10px; border-bottom:1px dotted rgba(127,127,127,.25); padding:3px 0; }
-    .werte > div > span:first-child { color:var(--secondary-text-color); flex:none; }
-    .werte > div > span:last-child { text-align:right; overflow-wrap:anywhere; }
-    .werte > div.breit { grid-column:1 / -1; flex-direction:column; gap:2px; }
-    .werte > div.breit > span:last-child { text-align:left; white-space:pre-wrap; }
+    /* Jede Angabe ein eigenes Kästchen mit Trennstrich: Bezeichnung klein oben, Wert kräftig direkt darunter */
+    .werte { display:grid; grid-template-columns:repeat(auto-fill, minmax(min(200px, 100%), 1fr)); gap:8px 10px; margin:4px 0 6px; }
+    .werte > div { min-width:0; padding:5px 10px 6px; background:rgba(127,127,127,.10); border-left:3px solid var(--primary-color); border-radius:4px 8px 8px 4px; }
+    .werte > div > span { display:block; overflow-wrap:anywhere; }
+    .werte > div > span:first-child { font-size:.74rem; line-height:1.3; color:var(--secondary-text-color); }
+    .werte > div > span:last-child { font-size:.95rem; line-height:1.35; font-weight:600; }
+    .werte > div > span:last-child .klein { font-weight:400; }
+    .werte > div.breit { grid-column:1 / -1; }
+    .werte > div.breit > span:last-child { font-weight:400; white-space:pre-wrap; }
+    @container (max-width:520px) { .werte { grid-template-columns:repeat(2, minmax(0, 1fr)); gap:6px; } .werte > div { padding:5px 6px 6px 8px; } .werte > div > span:last-child { font-size:.86rem; } }
     h4 { margin:10px 0 4px; font-size:.9rem; display:flex; align-items:center; gap:6px; }
     h4 ha-icon { --mdc-icon-size:18px; color:var(--primary-color); }
     .beleg { border:1px solid var(--divider-color); border-radius:12px; padding:7px 10px; margin:6px 0; }
@@ -3159,6 +3163,7 @@
     _hilfeAllgemein() {
       return this._hilfe("allgemein", "Wichtig zu wissen", [
         "<b>Was hier steht:</b> jedes Gerät mit Hersteller, Modell, Serien- und Artikelnummer, Verwendungsbereich, Standort, Kaufdaten, Garantie, Handbuch, Netzwerkdaten und Dokumenten – gruppiert nach Verwendungsbereich. Ein Tipp auf die Überschrift klappt den Bereich zu.",
+        "<b>Angaben am Gerät (neu in 2.2):</b> Aufgeklappt steht jede Angabe in einem eigenen Kästchen – oben klein, was es ist, direkt darunter kräftig der Wert. Der farbige Strich links trennt die Angaben voneinander.",
         "<b>Neues Gerät:</b> mit <b>+</b> oben. Pflicht ist nur der Name. Was in kein Feld passt (Nennleistung, Netzeinstellung …), kommt unter „Weitere Angaben“.",
         "<b>Aus einem Dokument:</b> Im peBs Assistenten steht unter jedem ausgewerteten Dokument „Als Gerät übernehmen“. Seriennummer, Modell, Kaufpreis usw. kommen aus den Eckdaten, das Dokument hängt gleich am Gerät. Gibt es das Gerät schon (gleiche Seriennummer), werden nur leere Felder ergänzt.",
         "<b>Kauf und Garantie (neu in 2.0):</b> Kaufdatum, Kaufpreis, Lieferant, Garantiedauer, Garantieende und Garantiefall trägst du hier am Gerät ein. Die <b>Garantieliste entsteht daraus von selbst</b> – jedes Gerät mit Kaufdatum oder Garantieangabe steht dort. Das Garantieende wird aus Kaufdatum (oder Garantiestart) und Dauer berechnet; steht auf der Garantiekarte ein festes Datum, trag es direkt ein.",
