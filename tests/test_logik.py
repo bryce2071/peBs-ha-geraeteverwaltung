@@ -215,3 +215,21 @@ def test_kategorie_raten():
         assert L.kategorie_raten(text) == soll, text
     from custom_components.pebs_geraeteverwaltung.const import KATEGORIEN
     assert {k for k, _ in L._KATEGORIE} <= set(KATEGORIEN)
+
+
+def test_mehrere_auf_einmal():
+    sp = L.speicher_sauber({})
+    a, b, c = (L.geraet_setzen(sp, {"name": n, "bereich": "Pool", "standort": "Keller"}, ZEIT)["id"] for n in "ABC")
+    spaeter = "2026-12-27T10:00:00+01:00"
+    r = L.mehrere_setzen(sp, {"ids": [a, b, a], "kategorie": "Steckdose", "zustand": "defekt"}, spaeter)
+    assert r["ok"] and r["anzahl"] == 2
+    g = sp["geraete"]
+    assert [(g[i]["kategorie"], g[i]["zustand"], g[i]["bereich"], g[i]["standort"]) for i in (a, b, c)] == [
+        ("Steckdose", "defekt", "Pool", "Keller")] * 2 + [("", "betrieb", "Pool", "Keller")]
+    assert g[c]["geaendert"] == ZEIT and g[a]["geaendert"] == spaeter
+    assert L.mehrere_setzen(sp, {"ids": [a, b], "zustand": "ausgemustert"}, spaeter)["ok"] and g[a]["archiviert"] == spaeter
+    assert L.mehrere_setzen(sp, {"ids": [a], "zustand": "betrieb", "bereich": "Garten"}, spaeter)["ok"]
+    assert (g[a]["archiviert"], g[a]["zustand"], g[a]["bereich"]) == (None, "betrieb", "Garten") and g[b]["archiviert"]
+    for falsch in ({"ids": []}, {"ids": [a]}, {"ids": [a, "vweg"], "bereich": "X"}, {"ids": [a], "bereich": "X", "zustand": "kaputt"}):
+        assert not L.mehrere_setzen(sp, falsch, spaeter)["ok"]
+    assert g[a]["bereich"] == "Garten"

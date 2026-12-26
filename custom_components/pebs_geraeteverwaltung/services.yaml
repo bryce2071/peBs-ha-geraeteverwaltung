@@ -106,6 +106,26 @@ geraet:
     gruppe:
       selector:
         text:
+mehrere:
+  fields:
+    ids:
+      selector:
+        object:
+    bereich:
+      selector:
+        text:
+    kategorie:
+      selector:
+        text:
+    zustand:
+      selector:
+        select:
+          options:
+          - betrieb
+          - reserve
+          - defekt
+          - reparatur
+          - ausgemustert
 gruppe:
   fields:
     aktion:

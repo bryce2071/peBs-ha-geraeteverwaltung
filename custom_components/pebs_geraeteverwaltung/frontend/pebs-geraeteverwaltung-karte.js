@@ -13,7 +13,7 @@
  */
 (() => {
   const TAG = "pebs-geraeteverwaltung-karte";
-  const VERSION = "2.4.0";
+  const VERSION = "2.5.0";
   if (customElements.get(TAG)) return;
   const DOMAIN = "pebs_geraeteverwaltung";
   const HERKUNFT = "peBs Geräteverwaltung";
@@ -201,6 +201,11 @@
     .kat-knopf span.leer-wert { color:var(--secondary-text-color); }
     .kat-knopf ha-icon { --mdc-icon-size:18px; flex:none; }
     .kat .suche-box { margin-top:6px; }
+    ha-card.wahl { overflow:clip; } /* sonst haftet die Leiste nicht am oberen Rand */
+    .mehr-leiste { position:sticky; z-index:3; display:flex; flex-wrap:wrap; gap:6px; align-items:center; margin:8px 0; padding:8px 10px; border-radius:12px; border:1px solid var(--primary-color); background:var(--card-background-color); box-shadow:0 2px 6px rgba(0,0,0,.18); }
+    .mehr-leiste b { flex:1 1 auto; font-size:.9rem; }
+    .eintrag.gewaehlt { border-color:var(--primary-color); background:rgba(37,125,224,.10); }
+    h3.bereich button.k { flex:none; }
     .titel .anz { color:var(--primary-color); }
     .teile { margin:0 10px 6px; padding-left:8px; border-left:3px solid var(--primary-color); }
     .teile .klein { padding:2px 4px; }
@@ -2736,6 +2741,7 @@
       this._zuAuf = null; // offene Auswahl „Gehört zu …“: { key, text }
       this._gf = null; // offenes Formular einer Gruppe: { id, bei, key, name, text, ids, oben, nummern }
       this._gvAuf = false;
+      this._mehr = null; // Mehrfachauswahl: { ids, werte: { bereich, kategorie, zustand }, kat }
       this._zuWahl = new Map(); // gewähltes Gerät je Vorschlag
       this._vMehr = 30;
       this.shadowRoot.addEventListener("click", (e) => this._klick(e));
@@ -2743,8 +2749,8 @@
       this.shadowRoot.addEventListener("input", (e) => this._aenderung(e));
       this.shadowRoot.addEventListener("keydown", (e) => {
         if (e.key === "Enter" && e.target.dataset?.ds !== undefined) { e.preventDefault(); this._a_suchen(e.target.dataset.ds); }
-        if (this._form?.kat && e.target.dataset?.katSuche !== undefined) {
-          if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); this._form.kat = null; this._darstellen(); }
+        if (this._kf?.kat && e.target.dataset?.katSuche !== undefined) {
+          if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); this._kf.kat = null; this._darstellen(); }
           if (e.key === "Enter") { // genauer Name, einziger Treffer oder – ohne Treffer – neu anlegen
             e.preventDefault();
             const t = this._katTreffer();
@@ -2879,6 +2885,7 @@
       if (!schluessel || schluessel === this._sprungZuletzt || !this._d) return;
       if (wert === "neu") {
         this._sprungZuletzt = schluessel;
+        this._mehr = null;
         this._form = this._formVon(null);
         this._scrollZu = "form";
         this._scrollOben = true;
@@ -2888,6 +2895,7 @@
       const x = this._geraet(wert);
       if (!x) return;
       this._sprungZuletzt = schluessel;
+      this._mehr = null;
       this._offen.add(x.id);
       const gr = this._gruppe(x.gruppe);
       if (gr) this._offen.add(gr.id);
@@ -2920,6 +2928,7 @@
         if (b) b.textContent = this._endeText(this._form.werte);
         return;
       }
+      if (this._mehr && el.dataset.m) { this._mehr.werte[el.dataset.m] = el.value; return; }
       if (this._form && el.dataset.w) {
         const [i, k] = el.dataset.w.split("|");
         this._form.weitere[Number(i)][k] = el.value;
@@ -2942,8 +2951,8 @@
       }
       if (el.dataset.katSuche !== undefined) {
         const liste = el.closest(".suche-box")?.querySelector(".zu-liste");
-        if (e.type !== "input" || !this._form?.kat || !liste) return;
-        this._form.kat.text = el.value;
+        if (e.type !== "input" || !this._kf?.kat || !liste) return;
+        this._kf.kat.text = el.value;
         liste.innerHTML = this._katTrefferHtml();
         liste.scrollTop = 0;
         return;
@@ -3014,7 +3023,7 @@
       const st = this._d.stand || {};
       let inhalt = "";
       try { inhalt = this._inhaltHtml(); } catch (e) { inhalt = `<div class="fehlertext">Darstellung fehlgeschlagen: ${esc(e.message)}</div>`; }
-      root.innerHTML = `<style>${STIL}</style><ha-card>
+      root.innerHTML = `<style>${STIL}</style><ha-card class="${this._mehr ? "wahl" : ""}">
         <div class="kopf"><ha-icon icon="mdi:devices"></ha-icon><div class="t">${esc(this._c.titel)}<div class="stand">${esc([`${this._d.zaehler.geraete || 0} Geräte`, st.zeit ? `Stand ${zeit(st.zeit)}` : "wird nach dem Start gelesen"].join(" · "))}</div></div>
           <button class="rund ${this._form && !this._form.id ? "an" : ""}" data-aktion="neu" title="Neues Gerät" aria-label="Neues Gerät"><ha-icon icon="mdi:plus"></ha-icon></button>
           <button class="rund" data-aktion="aktualisieren" data-pebs-ak="" data-pebs-ak-text="Wird gelesen …|Gelesen|Nicht gelesen" title="Neu laden" aria-label="Aktualisieren"><ha-icon icon="mdi:refresh"></ha-icon></button>
@@ -3029,6 +3038,8 @@
         }
       }
       this._ansichtenEinsetzen();
+      const leiste = root.querySelector(".mehr-leiste");
+      if (leiste) leiste.style.top = `${PebsPosition.rollbar(this) === document.scrollingElement ? Math.round(PebsPosition.kopf(this)) : 0}px`;
       if (this._scrollZu) {
         const ziel = root.querySelector(`[data-anker="${CSS.escape(this._scrollZu)}"]`);
         const oben = !!this._scrollOben;
@@ -3047,9 +3058,9 @@
       const kpi = (key, name, wert, klasse = "") => `<button class="kpi ${klasse}" data-aktion="nur|${key}" style="border:${this._nur === key && key ? "2px solid var(--primary-color)" : "2px solid transparent"};font:inherit;color:inherit;text-align:left;cursor:pointer"><div class="l">${name}</div><div class="w">${wert}</div></button>`;
       teile.push(`<div class="kpis">${kpi("", "Geräte", z.geraete || 0)}${kpi("garantie", "Garantie läuft", z.garantie || 0, "gruen")}${z.bald ? kpi("bald", "Garantie läuft bald ab", z.bald, "orange") : ""}${kpi("unvollstaendig", "Angaben fehlen", z.unvollstaendig || 0, z.unvollstaendig ? "orange" : "")}${z.defekt ? kpi("defekt", "Defekt / Reparatur", z.defekt, "orange") : ""}<div class="kpi" style="border:2px solid transparent"><div class="l">Kaufwert</div><div class="w">${esc(eur(z.wert || 0, 0))}</div></div></div>`);
       const reiter = [["geraete", "Geräte", z.geraete || 0], ...(this._d.admin ? [["vorschlaege", "Vorschläge", z.vorschlaege || 0]] : []), ["archiv", "Ausgemustert", z.archiv || 0]];
-      teile.push(`<div class="leiste"><div class="chips">${reiter.map(([k, n, a]) => `<button class="${this._reiter === k ? "an" : ""}" data-aktion="reiter|${k}">${n} <span class="zahl">${a}</span></button>`).join("")}</div>
+      teile.push(`<div class="leiste"><div class="chips">${reiter.map(([k, n, a]) => `<button class="${this._reiter === k ? "an" : ""}" data-aktion="reiter|${k}">${n} <span class="zahl">${a}</span></button>`).join("")}${this._reiter === "vorschlaege" ? "" : `<button class="${this._mehr ? "an" : ""}" data-aktion="mehr" aria-pressed="${!!this._mehr}" title="Bereich, Kategorie oder Zustand für mehrere Geräte auf einmal ändern"><ha-icon icon="mdi:checkbox-multiple-marked-outline" style="--mdc-icon-size:16px"></ha-icon>Mehrere ändern</button>`}</div>
         <div class="such"><input type="search" data-suche data-fokus="suche" value="${esc(this._suche)}" placeholder="Suchen: Name, Hersteller, Seriennummer, IP …" aria-label="Suchen"></div></div>`);
-      teile.push(this._reiter === "vorschlaege" ? this._vorschlaegeHtml() : this._listeHtml(this._reiter === "archiv"));
+      teile.push(this._reiter === "vorschlaege" ? this._vorschlaegeHtml() : this._mehrHtml() + this._listeHtml(this._reiter === "archiv"));
       return teile.join("");
     }
 
@@ -3073,11 +3084,35 @@
         bereiche.get(b).push(e);
       }
       const ohne = (b) => (b === "Ohne Bereich" ? 0 : 1);
-      return (archiv ? "" : this._zusammenHtml()) + [...bereiche].sort(([a], [b]) => ohne(b) - ohne(a) || a.localeCompare(b, "de")).map(([b, l]) => {
+      return (archiv || this._mehr ? "" : this._zusammenHtml()) + [...bereiche].sort(([a], [b]) => ohne(b) - ohne(a) || a.localeCompare(b, "de")).map(([b, l]) => {
         const zu = this._zu.has(b) && !this._suche;
         l.sort((p, q) => p.name.localeCompare(q.name, "de"));
-        return `<h3 class="bereich" data-aktion="bereich|${esc(b)}" data-anker="b:${esc(b)}"><ha-icon icon="${iconVon(b)}"></ha-icon><span>${esc(b)}</span><span class="klein">${l.length}</span><ha-icon icon="mdi:chevron-${zu ? "down" : "up"}"></ha-icon></h3>${zu ? "" : l.map((e) => (e.g ? this._paketHtml(e.g, e.teile, archiv) : this._geraetHtml(e.x))).join("")}`;
+        return `<h3 class="bereich" data-aktion="bereich|${esc(b)}" data-anker="b:${esc(b)}"><ha-icon icon="${iconVon(b)}"></ha-icon><span>${esc(b)}</span><span class="klein">${l.length}</span>${this._mehr ? this._wahlKnopf(l.flatMap((e) => (e.g ? e.teile : [e.x]))) : ""}<ha-icon icon="mdi:chevron-${zu ? "down" : "up"}"></ha-icon></h3>${zu ? "" : l.map((e) => (e.g ? this._paketHtml(e.g, e.teile, archiv) : this._geraetHtml(e.x))).join("")}`;
       }).join("");
+    }
+
+    // ------------------------------------------------------------------ Mehrfachauswahl
+    _wahlKnopf(teile) {
+      const alle = teile.every((x) => this._mehr.ids.has(x.id));
+      return `<button class="k mini" data-aktion="wahl" data-ids="${esc(teile.map((x) => x.id).join(" "))}">${alle ? "Keine" : "Alle"}</button>`;
+    }
+
+    _mehrHtml() {
+      const m = this._mehr;
+      if (!m) return "";
+      const sichtbar = this._liste(this._reiter === "archiv");
+      const da = new Set(sichtbar.map((x) => x.id));
+      const n = m.ids.size;
+      const verdeckt = [...m.ids].filter((id) => !da.has(id)).length;
+      const zustaende = { "": "nicht ändern", ...this._d.zustaende, ausgemustert: "nicht mehr in Verwendung (ausgemustert)" };
+      return `<div data-anker="mehr"></div><div class="mehr-leiste"><b>${n} ausgewählt${verdeckt ? ` <span class="klein">(${verdeckt} davon gerade nicht in der Liste)</span>` : ""}</b>
+          ${sichtbar.length ? this._wahlKnopf(sichtbar).replace(/>(Alle|Keine)</, (_t, w) => `>${w === "Alle" ? "Alle in der Liste" : "Keins in der Liste"}<`) : ""}
+          ${n ? `<button class="k mini" data-aktion="wahlLeeren">Auswahl leeren</button><button class="k mini haupt" data-aktion="mehrHin"><ha-icon icon="mdi:pencil-outline"></ha-icon>Ändern</button>` : ""}<button class="k mini" data-aktion="mehr"><ha-icon icon="mdi:close"></ha-icon>Fertig</button></div>
+        <div class="form"><h4><ha-icon icon="mdi:checkbox-multiple-marked-outline"></ha-icon>Für alle ausgewählten Geräte setzen</h4>
+          <div class="feld"><label><span>Bereich</span><input data-m="bereich" data-fokus="m:bereich" maxlength="60" value="${esc(m.werte.bereich)}" placeholder="nicht ändern" list="pebs-gv-m-bereiche"></label>${this._katHtml()}
+          <label><span>Zustand</span><select data-m="zustand">${Object.entries(zustaende).map(([k, t]) => `<option value="${k}"${m.werte.zustand === k ? " selected" : ""}>${esc(t)}</option>`).join("")}</select></label></div>
+          <datalist id="pebs-gv-m-bereiche">${(this._d.bereiche || []).map((b) => `<option value="${esc(b)}">`).join("")}</datalist>
+          <div class="knoepfe"><button class="k haupt" data-aktion="mehrSpeichern" ${n ? "" : "disabled"}><ha-icon icon="mdi:content-save-outline"></ha-icon>${n ? `Auf ${n} ${n === 1 ? "Gerät" : "Geräte"} anwenden` : "Erst Geräte antippen"}</button></div></div>`;
     }
 
     // ------------------------------------------------------------------ Gruppen: mehrere Geräte als ein Teil
@@ -3085,7 +3120,7 @@
       const auf = this._offen.has(g.id);
       const alle = g.ids.map((id) => this._geraet(id)).filter((x) => x && !!x.archiviert === archiv);
       const sucht = !!(this._suche || (this._nur && !archiv));
-      const zeigen = auf ? alle : sucht && treffer.length < alle.length ? treffer : []; // Suche: gefundene Teile gleich zeigen
+      const zeigen = this._mehr ? treffer : auf ? alle : sucht && treffer.length < alle.length ? treffer : []; // Suche: gefundene Teile gleich zeigen
       const eins = (l) => [...new Set(l.filter(Boolean))];
       const haendler = eins(alle.map((x) => x.haendler));
       const tage = eins(alle.map((x) => x.kaufdatum)).sort();
@@ -3099,12 +3134,13 @@
         enden.length ? `<span class="marke ${bald ? "orange" : "gruen"}">Garantie ${enden.length > 1 ? "endet" : "bis"} ${esc(datum(enden[0]))}${enden.length > 1 ? ` bis ${esc(datum(enden[enden.length - 1]))}` : ""}</span>` : "",
         kaputt ? `<span class="marke rot">${kaputt} defekt / in Reparatur</span>` : "", alle.some((x) => x.fall) ? `<span class="marke blau">Garantiefall</span>` : ""].join(" ");
       const bearbeiten = this._gf?.id === g.id;
+      const gew = this._mehr ? treffer.filter((x) => this._mehr.ids.has(x.id)).length : 0;
       return `<div class="eintrag paket ${auf ? "auf" : ""} ${kaputt ? "s-defekt" : ""}" data-anker="e:${esc(g.id)}">
-        <div class="zeile" data-aktion="auf|${esc(g.id)}"><ha-icon class="st" icon="mdi:package-variant-closed" style="color:var(--primary-color)"></ha-icon>
+        <div class="zeile" ${this._mehr ? `data-aktion="wahl" data-ids="${esc(treffer.map((x) => x.id).join(" "))}" role="checkbox" aria-checked="${gew === treffer.length ? "true" : gew ? "mixed" : "false"}"` : `data-aktion="auf|${esc(g.id)}"`}><ha-icon class="st" icon="${this._mehr ? `mdi:${gew === treffer.length ? "checkbox-marked" : gew ? "minus-box" : "checkbox-blank-outline"}` : "mdi:package-variant-closed"}" style="color:var(--primary-color)"></ha-icon>
           <div class="mitte"><div class="titel">${esc(g.name)}</div>${unter ? `<div class="unter">${esc(unter)}</div>` : ""}<div>${marken}</div></div>
           <div class="rechts"><span class="preis">${preise.length ? esc(eur(preise.reduce((n, x) => n + x.kaufpreis, 0))) : ""}</span><ha-icon class="pfeil" icon="mdi:chevron-${auf ? "up" : "down"}"></ha-icon></div></div>
         ${zeigen.length ? `<div class="teile">${zeigen.map((x) => this._geraetHtml(x)).join("")}${zeigen.length < alle.length ? `<div class="klein">${alle.length - zeigen.length} weitere Artikel der Gruppe passen nicht zur Suche.</div>` : ""}</div>` : ""}
-        ${auf ? `<div class="details">${bearbeiten ? this._gruppeFormHtml() : `<div class="knoepfe"><button class="k haupt" data-aktion="grBearbeiten|${esc(g.id)}"><ha-icon icon="mdi:pencil-outline"></ha-icon>Gruppe bearbeiten</button><button class="k" data-aktion="grFrage|${esc(g.id)}"><ha-icon icon="mdi:link-variant-off"></ha-icon>Auflösen</button></div>`}
+        ${auf && !this._mehr ? `<div class="details">${bearbeiten ? this._gruppeFormHtml() : `<div class="knoepfe"><button class="k haupt" data-aktion="grBearbeiten|${esc(g.id)}"><ha-icon icon="mdi:pencil-outline"></ha-icon>Gruppe bearbeiten</button><button class="k" data-aktion="grFrage|${esc(g.id)}"><ha-icon icon="mdi:link-variant-off"></ha-icon>Auflösen</button></div>`}
           ${this._frage === g.id ? `<div class="frage"><b>Gruppe „${esc(g.name)}“ auflösen?</b><div class="klein">Alle Artikel bleiben mit ihren Angaben erhalten und stehen wieder einzeln in der Liste.</div><div class="knoepfe"><button class="k haupt" data-aktion="grAufloesen|${esc(g.id)}">Auflösen</button><button class="k" data-aktion="frage|">Abbrechen</button></div></div>` : ""}</div>` : ""}</div>`;
     }
 
@@ -3139,15 +3175,16 @@
     }
 
     _geraetHtml(x) {
-      const auf = this._offen.has(x.id);
+      const auf = this._offen.has(x.id) && !this._mehr;
+      const gew = !!this._mehr?.ids.has(x.id);
       const hm = [x.hersteller, x.modell].filter(Boolean).join(" ");
       const unter = [hm && !x.name.toLowerCase().includes(hm.toLowerCase()) ? hm : "", x.standort, x.haendler, x.seriennummer ? `SN ${x.seriennummer}` : "", x.ip].filter(Boolean).join(" · ");
       const g = x.garantie;
       const marken = [x.archiviert ? `<span class="marke">ausgemustert</span>` : x.zustand !== "betrieb" ? `<span class="marke ${x.zustand === "reserve" ? "blau" : "rot"}">${esc(x.zustand_text)}</span>` : "",
         ["aktiv", "bald"].includes(g.stand) ? `<span class="marke ${g.stand === "bald" ? "orange" : "gruen"}">Garantie bis ${esc(datum(g.ende))}</span>` : g.stand === "abgelaufen" ? `<span class="marke">Garantie abgelaufen</span>` : "",
         x.fall ? `<span class="marke blau">Garantiefall</span>` : ""].join(" ");
-      return `<div class="eintrag ${auf ? "auf" : ""} ${x.zustand === "defekt" ? "s-defekt" : ""}" data-anker="e:${esc(x.id)}" data-id="${esc(x.id)}">
-        <div class="zeile" data-aktion="auf|${esc(x.id)}"><ha-icon class="st" icon="${iconVon(x.bereich)}" style="color:var(--primary-color)"></ha-icon>
+      return `<div class="eintrag ${auf ? "auf" : ""} ${gew ? "gewaehlt" : ""} ${x.zustand === "defekt" ? "s-defekt" : ""}" data-anker="e:${esc(x.id)}" data-id="${esc(x.id)}">
+        <div class="zeile" ${this._mehr ? `data-aktion="wahl" data-ids="${esc(x.id)}" role="checkbox" aria-checked="${gew}"` : `data-aktion="auf|${esc(x.id)}"`}><ha-icon class="st" icon="${this._mehr ? `mdi:checkbox-${gew ? "marked" : "blank-outline"}` : iconVon(x.bereich)}" style="color:var(--primary-color)"></ha-icon>
           <div class="mitte"><div class="titel">${x.menge > 1 ? `<span class="anz">${esc(anzahlVor(x))}</span>` : ""}${esc(x.name)}</div>${unter ? `<div class="unter">${esc(unter)}</div>` : ""}<div>${marken}</div></div>
           <div class="rechts"><span class="preis">${ok(x.kaufpreis) ? esc(eur(x.kaufpreis)) : ""}</span><ha-icon class="pfeil" icon="mdi:chevron-${auf ? "up" : "down"}"></ha-icon></div></div>
         ${auf ? this._detailsHtml(x) : ""}</div>`;
@@ -3277,31 +3314,33 @@
     }
 
     // Gerätekategorie: Knopf, darunter Suchfeld mit Trefferliste; was es noch nicht gibt, lässt sich neu anlegen
+    get _kf() { return this._form || this._mehr; }
+
     _katHtml() {
-      const f = this._form;
+      const f = this._kf;
       const auf = !!f.kat;
       const w = f.werte.kategorie;
-      return `<div class="kat" data-anker="kat"><span>Gerätekategorie</span><button type="button" class="kat-knopf" data-aktion="katAuf" data-fokus="f:kategorie" aria-expanded="${auf}" aria-label="Gerätekategorie${w ? `: ${esc(w)}` : ""}"><span class="${w ? "" : "leer-wert"}">${esc(w || "Auswählen …")}</span><ha-icon icon="mdi:chevron-${auf ? "up" : "down"}"></ha-icon></button>
+      return `<div class="kat" data-anker="kat"><span>Gerätekategorie</span><button type="button" class="kat-knopf" data-aktion="katAuf" data-fokus="f:kategorie" aria-expanded="${auf}" aria-label="Gerätekategorie${w ? `: ${esc(w)}` : ""}"><span class="${w ? "" : "leer-wert"}">${esc(w || (this._mehr ? "nicht ändern" : "Auswählen …"))}</span><ha-icon icon="mdi:chevron-${auf ? "up" : "down"}"></ha-icon></button>
         ${auf ? `<div class="suche-box"><div class="such"><input type="search" data-kat-suche data-fokus="kat" maxlength="60" value="${esc(f.kat.text)}" placeholder="Suchen oder neu …" aria-label="Kategorie suchen oder neu eingeben" autocomplete="off"></div><div class="zu-liste">${this._katTrefferHtml()}</div></div>` : ""}</div>`;
     }
 
     _katTreffer() {
-      const eigene = this._form.werte.kategorie;
+      const eigene = this._kf.werte.kategorie;
       const alle = [...(this._d.kategorien || [])];
       if (eigene && !alle.includes(eigene)) alle.push(eigene); // gerade neu angelegt, noch nicht gespeichert
       alle.sort((a, b) => a.localeCompare(b, "de"));
-      const text = this._form.kat.text.trim().replace(/\s+/g, " ");
+      const text = this._kf.kat.text.trim().replace(/\s+/g, " ");
       const gleich = alle.find((k) => k.toLowerCase() === text.toLowerCase());
       return { liste: alle.filter((k) => this._passt([k], text)), neu: text && !gleich ? text : "", gleich };
     }
 
     _katTrefferHtml() {
       const { liste, neu } = this._katTreffer();
-      const w = this._form.werte.kategorie;
+      const w = this._kf.werte.kategorie;
       const zeile = (wert, inhalt, an = false) => `<button type="button" class="zu-treffer ${an ? "an" : ""}" data-aktion="katWahl" data-wert="${esc(wert)}">${inhalt}</button>`;
       return liste.map((k) => zeile(k, esc(k), k === w)).join("")
         + (neu ? zeile(neu, `<b>„${esc(neu)}“ neu anlegen</b>`) : "")
-        + (w && !this._form.kat.text.trim() ? zeile("", `<span class="klein">Keine Kategorie</span>`) : "");
+        + (w && !this._kf.kat.text.trim() ? zeile("", `<span class="klein">${this._mehr ? "Nicht ändern" : "Keine Kategorie"}</span>`) : "");
     }
 
     // Garantieende wie in der Integration (§ 188 BGB): derselbe Tag im Zielmonat, sonst dessen letzter Tag
@@ -3335,6 +3374,7 @@
         "<b>Angaben am Gerät (neu in 2.2):</b> Aufgeklappt steht jede Angabe in einem eigenen Kästchen – oben klein, was es ist, direkt darunter kräftig der Wert. Der farbige Strich links trennt die Angaben voneinander.",
         "<b>Neues Gerät:</b> mit <b>+</b> oben. Pflicht ist nur der Name. Was in kein Feld passt (Nennleistung, Netzeinstellung …), kommt unter „Weitere Angaben“.",
         "<b>Bereich und Gerätekategorie (neu in 2.4):</b> „Bereich“ (früher „Verwendungsbereich“) sagt, wofür das Gerät ist, die „Gerätekategorie“, was es ist – z. B. Steckdose, Kontaktsensor oder Poolartikel. Beim Bearbeiten öffnet ein Tipp auf die Kategorie eine Liste mit Suchfeld. Fehlt etwas, tippe den neuen Namen ein und wähle „… neu anlegen“ – nach dem Speichern steht er bei allen Geräten zur Auswahl, solange mindestens ein Gerät ihn hat. Bei neuen Geräten aus Vorschlägen und Dokumenten wird die Kategorie vorausgefüllt, wenn sie am Namen oder Modell zu erkennen ist. Die Suche oben findet auch Kategorien.",
+        "<b>Mehrere Geräte auf einmal ändern (neu in 2.5):</b> „Mehrere ändern“ neben den Reitern zeigt Kästchen vor den Geräten. Antippen wählt aus, „Alle“ an der Überschrift nimmt den ganzen Bereich, „Alle in der Liste“ alles, was gerade zu sehen ist – am schnellsten zuerst suchen, dann alle auswählen. Oben Bereich, Gerätekategorie und/oder Zustand wählen und „Anwenden“; was auf „nicht ändern“ steht, bleibt. „Nicht mehr in Verwendung“ verschiebt nach „Ausgemustert“; dort ausgewählt und auf „in Betrieb“ gesetzt, kommen die Geräte zurück. „Fertig“ beendet die Auswahl.",
         "<b>Aus einem Dokument:</b> Im peBs Assistenten steht unter jedem ausgewerteten Dokument „Als Gerät übernehmen“. Seriennummer, Modell, Kaufpreis usw. kommen aus den Eckdaten, das Dokument hängt gleich am Gerät. Gibt es das Gerät schon (gleiche Seriennummer), werden nur leere Felder ergänzt.",
         "<b>Kauf und Garantie (neu in 2.0):</b> Kaufdatum, Kaufpreis, Lieferant, Garantiedauer, Garantieende und Garantiefall trägst du hier am Gerät ein. Die <b>Garantieliste entsteht daraus von selbst</b> – jedes Gerät mit Kaufdatum oder Garantieangabe steht dort. Das Garantieende wird aus Kaufdatum (oder Garantiestart) und Dauer berechnet; steht auf der Garantiekarte ein festes Datum, trag es direkt ein.",
         "<b>Anzahl und Einzelpreis (neu in 2.3):</b> Anzahl, Einzelpreis und Gesamtpreis sind eigene Felder. Beim Bearbeiten rechnet das jeweils andere Feld mit. Ab 2 Stück steht die Anzahl vor dem Namen („2 × …“).",
@@ -3533,7 +3573,7 @@
     }
 
     _a_nur(k) { this._nur = this._nur === k ? "" : k; this._reiter = "geraete"; this._darstellen(); }
-    _a_reiter(k) { this._reiter = k; this._darstellen(); }
+    _a_reiter(k) { this._reiter = k; if (k === "vorschlaege") this._mehr = null; this._darstellen(); }
     _a_bereich(b) { if (this._zu.has(b)) this._zu.delete(b); else this._zu.add(b); this._darstellen(); }
     _a_vMehr() { this._vMehr += 30; this._darstellen(); }
     _a_frage(id) { this._frage = id || null; this._darstellen(); }
@@ -3549,6 +3589,36 @@
         for (const k of [...this._ansichten.keys()]) if (k.startsWith(`${id}:`)) this._ansichtAuf(...k.split(":"), false);
       } else { this._offen.add(id); this._scrollZu = `e:${id}`; }
       this._darstellen();
+    }
+
+    // ---- Mehrfachauswahl
+    _mehrNeu(ids = []) { return { ids: new Set(ids), werte: { bereich: "", kategorie: "", zustand: "" }, kat: null }; }
+
+    _a_mehr() {
+      this._mehr = this._mehr ? null : this._mehrNeu();
+      this._form = null;
+      this._gf = null;
+      this._frage = null;
+      this._darstellen();
+    }
+
+    _a_wahl(_w, _x, el) {
+      if (!this._mehr) return;
+      const ids = (el.dataset.ids || "").split(" ").filter(Boolean);
+      const alle = ids.every((id) => this._mehr.ids.has(id));
+      for (const id of ids) { if (alle) this._mehr.ids.delete(id); else this._mehr.ids.add(id); }
+      this._darstellen();
+    }
+
+    _a_wahlLeeren() { this._mehr?.ids.clear(); this._darstellen(); }
+    _a_mehrHin() { this._scrollZu = "mehr"; this._scrollOben = true; this._darstellen(); }
+
+    async _a_mehrSpeichern(_w, _x, knopf) {
+      const m = this._mehr;
+      if (!m?.ids.size) return null;
+      const daten = { ids: [...m.ids] };
+      for (const [k, w] of Object.entries(m.werte)) if (w.trim()) daten[k] = w.trim();
+      return this._speichern(knopf, "mehrere", daten, () => { this._mehr = this._mehrNeu(); }); // gleich bereit für die nächsten
     }
 
     // ---- Gruppen
@@ -3598,6 +3668,7 @@
     }
 
     _a_neu() {
+      this._mehr = null;
       this._form = this._form && !this._form.id ? null : this._formVon(null);
       if (this._form) this._scrollZu = "form";
       this._darstellen();
@@ -3662,17 +3733,17 @@
     }
 
     _a_katAuf() {
-      if (!this._form) return;
-      this._form.kat = this._form.kat ? null : { text: "" };
-      if (this._form.kat) { this._scrollZu = "kat"; this._scrollOben = true; } // nach oben, damit die Treffer über der Tastatur stehen
+      if (!this._kf) return;
+      this._kf.kat = this._kf.kat ? null : { text: "" };
+      if (this._kf.kat) { this._scrollZu = "kat"; this._scrollOben = true; } // nach oben, damit die Treffer über der Tastatur stehen
       this._darstellen();
-      if (this._form.kat) this.shadowRoot.querySelector("[data-kat-suche]")?.focus({ preventScroll: true });
+      if (this._kf.kat) this.shadowRoot.querySelector("[data-kat-suche]")?.focus({ preventScroll: true });
     }
 
     _a_katWahl(_w, _x, knopf) {
-      if (!this._form) return;
-      this._form.werte.kategorie = knopf.dataset.wert;
-      this._form.kat = null;
+      if (!this._kf) return;
+      this._kf.werte.kategorie = knopf.dataset.wert;
+      this._kf.kat = null;
       this._darstellen();
     }
 

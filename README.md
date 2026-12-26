@@ -5,6 +5,7 @@ Home-Assistant-Integration mit Karte: alle Geräte im Haus an einer Stelle.
 - **Je Gerät:** Name, Bereich, Gerätekategorie (Auswahl mit Suche, erweiterbar), Standort, Hersteller, Modell, Serien- und Artikelnummer, Zustand, Anzahl,
   Einzel- und Gesamtpreis, Kaufdatum, Lieferant, Garantie, Link zum Handbuch, Bedienoberfläche, IP- und MAC-Adresse, Softwareversion, Notiz,
   beliebige weitere Angaben und Dokumente aus Paperless-ngx.
+- **Mehrfachauswahl:** Bereich, Gerätekategorie und Zustand für viele Geräte auf einmal setzen (Karte oder Dienst `mehrere`).
 - **Gruppen:** Käufe aus mehreren Artikeln stehen als ein Teil in der Liste – zusammenfügen, ändern und trennen in der
   Karte oder mit dem Dienst `gruppe`.
 - **Vorschläge** aus Home Assistant, mit Suchfeld beim Verknüpfen („Gehört zu …“). Nichts wird ohne Zustimmung eingetragen.

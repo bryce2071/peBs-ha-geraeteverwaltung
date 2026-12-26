@@ -151,6 +151,28 @@
         }
       }
     },
+    "mehrere": {
+      "name": "Change several devices",
+      "description": "Set area, device category or status for several devices at once. Only given fields change.",
+      "fields": {
+        "ids": {
+          "name": "Devices",
+          "description": "List of device IDs."
+        },
+        "bereich": {
+          "name": "Area",
+          "description": "New area."
+        },
+        "kategorie": {
+          "name": "Device category",
+          "description": "New device category."
+        },
+        "zustand": {
+          "name": "Status",
+          "description": "betrieb, reserve, defekt, reparatur or ausgemustert (no longer in use)."
+        }
+      }
+    },
     "gruppe": {
       "name": "Group",
       "description": "Show several devices as one item: create, change, add or remove parts, dissolve.",

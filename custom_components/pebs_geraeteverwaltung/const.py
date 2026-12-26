@@ -4,7 +4,7 @@ from __future__ import annotations
 
 DOMAIN = "pebs_geraeteverwaltung"
 NAME = "peBs Geräteverwaltung"
-VERSION = "2.4.0"
+VERSION = "2.5.0"
 REPO = "https://github.com/bryce2071/peBs-ha-geraeteverwaltung"
 
 SPEICHER_VERSION = 1
@@ -75,6 +75,6 @@ MAX_VERWORFEN = 6000
 MAX_MONATE = 600
 MAX_MENGE = 999
 
-DIENSTE = ("daten", "aktualisieren", "geraet", "gruppe", "dokument", "dokumente_suchen", "vorschlag", "aus_dokument",
+DIENSTE = ("daten", "aktualisieren", "geraet", "mehrere", "gruppe", "dokument", "dokumente_suchen", "vorschlag", "aus_dokument",
            "einstellungen", "diagnose", "verbund_suchen", "garantie_daten", "garantie_speichern")
 NUR_ANTWORT = ("daten", "garantie_daten", "dokumente_suchen", "diagnose", "verbund_suchen")

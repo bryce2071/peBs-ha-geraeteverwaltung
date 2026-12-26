@@ -176,6 +176,8 @@ class Kern:
                    else logik.geraet_aktion(self.sp, logik.txt(d.get("id"), 20), aktion, zeit))
             if erg.get("ok") and aktion == "speichern":
                 self._ip_ergaenzen(erg["id"])
+        elif name == "mehrere":
+            erg = logik.mehrere_setzen(self.sp, d, zeit)
         elif name == "gruppe":
             erg = logik.gruppe_dienst(self.sp, d, zeit)
         elif name == "garantie_speichern":

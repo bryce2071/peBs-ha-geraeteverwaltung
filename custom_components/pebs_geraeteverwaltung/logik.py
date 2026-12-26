@@ -476,6 +476,36 @@ def geraet_setzen(sp: dict[str, Any], d: dict[str, Any], zeit: str, quelle: str 
     return {"ok": True, "id": e["id"], "neu": alt is None, "text": "Gespeichert."}
 
 
+def mehrere_setzen(sp: dict[str, Any], d: dict[str, Any], zeit: str) -> dict[str, Any]:
+    """Bereich, Gerätekategorie und Zustand für mehrere Geräte auf einmal. Nur übergebene Felder ändern sich; Zustand
+    „ausgemustert“ nimmt die Geräte aus der Liste, jeder andere holt sie zurück. Bei einem Fehler ändert sich nichts."""
+    ids = list(dict.fromkeys(txt(i, 20) for i in d["ids"])) if isinstance(d.get("ids"), list) else []
+    if not ids:
+        return {"ok": False, "fehler": "Kein Gerät ausgewählt."}
+    if any(i not in sp["geraete"] for i in ids):
+        return {"ok": False, "fehler": "Ein ausgewähltes Gerät gibt es nicht mehr – nichts geändert."}
+    werte = {k: d[k] for k in ("bereich", "kategorie") if k in d}
+    zustand = txt(d.get("zustand"), 20)
+    if not werte and not zustand:
+        return {"ok": False, "fehler": "Bitte Bereich, Gerätekategorie oder Zustand wählen."}
+    if zustand and zustand != "ausgemustert" and zustand not in ZUSTAENDE:
+        return {"ok": False, "fehler": f"Unbekannter Zustand „{zustand}“."}
+    n = 0
+    for i in ids:
+        alt = sp["geraete"][i]
+        e = dict(alt)
+        _uebernehmen(e, werte)
+        if zustand == "ausgemustert":
+            e["archiviert"] = e["archiviert"] or zeit
+        elif zustand:
+            e["zustand"], e["archiviert"] = zustand, None
+        if e != alt:
+            e["geaendert"] = zeit
+            sp["geraete"][i] = e
+            n += 1
+    return {"ok": True, "anzahl": n, "text": f"{n} {'Gerät' if n == 1 else 'Geräte'} geändert."}
+
+
 def geraet_aktion(sp: dict[str, Any], gid: str, aktion: str, zeit: str) -> dict[str, Any]:
     e = sp["geraete"].get(gid)
     if e is None:
