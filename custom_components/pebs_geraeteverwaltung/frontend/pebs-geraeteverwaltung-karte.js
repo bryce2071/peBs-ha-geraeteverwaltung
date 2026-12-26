@@ -13,7 +13,7 @@
  */
 (() => {
   const TAG = "pebs-geraeteverwaltung-karte";
-  const VERSION = "2.7.0";
+  const VERSION = "2.8.0";
   if (customElements.get(TAG)) return;
   const DOMAIN = "pebs_geraeteverwaltung";
   const HERKUNFT = "peBs Geräteverwaltung";
@@ -63,7 +63,7 @@
   const DOK_ICON = { handbuch: "mdi:book-open-page-variant-outline", rechnung: "mdi:receipt-text-outline", typenschild: "mdi:card-text-outline", protokoll: "mdi:clipboard-text-outline" };
   // Felder des Formulars: Gruppe, dann [Feld, Beschriftung, Eigenschaften, Datenliste]
   const FORM = [
-    ["Gerät", "mdi:devices", [["name", "Name *", `maxlength="160" placeholder="z. B. Wechselrichter"`], ["bereich", "Bereich", "", "bereiche"], ["kategorie", "Gerätekategorie"], ["standort", "Standort", "", "standorte"],
+    ["Gerät", "mdi:devices", [["name", "Name *", `maxlength="160" placeholder="entsteht aus Kategorie, Hersteller und Modell"`], ["bereich", "Bereich", "", "bereiche"], ["kategorie", "Gerätekategorie"], ["standort", "Standort", "", "standorte"],
       ["hersteller", "Hersteller", "", "hersteller"], ["modell", "Modell"], ["seriennummer", "Seriennummer"], ["artikelnummer", "Artikelnummer"], ["person", "Für (leer = Familie)", "", "personen"], ["inbetrieb", "In Betrieb seit", `type="date"`]]],
     ["Kauf", "mdi:cart-outline", [["menge", "Anzahl", `inputmode="numeric" placeholder="1"`], ["packung", "Stück je Packung", `inputmode="numeric" placeholder="1 oder aus dem Namen"`], ["einzelpreis", "Einzelpreis (€)", `inputmode="decimal" placeholder="z. B. 129,99"`], ["kaufpreis", "Gesamtpreis (€)", `inputmode="decimal" placeholder="wird berechnet"`], ["kaufdatum", "Kaufdatum", `type="date"`], ["haendler", "Lieferant / Händler", "", "haendler"], ["bestellnummer", "Bestellnummer"]]],
     ["Garantie", "mdi:shield-check-outline", [["garantie_monate", "Garantiedauer (Monate)", `inputmode="numeric" placeholder="z. B. 24"`], ["garantie_bis", "Garantieende (leer = berechnet)", `type="date"`], ["garantie_start", "Garantiestart (leer = Kaufdatum)", `type="date"`], ["fall_datum", "Garantiefall am", `type="date"`], ["fall_notiz", "Garantiefall – was wurde gemeldet?", `maxlength="600"`]]],
@@ -2929,6 +2929,8 @@
       if (this._form && el.dataset.f) {
         this._form.werte[el.dataset.f] = el.value;
         if (e.type === "input") this._preisRechnen(el.dataset.f);
+        if (el.dataset.f !== "name" || e.type === "change") this._nameVorgabe(); // beim Tippen im Namen nicht dazwischenfunken
+        else { const v = this.shadowRoot.querySelector("[data-titel]"); if (v) v.textContent = this._titelText(); }
         const b = this.shadowRoot.querySelector("[data-berechnet]");
         if (b) b.textContent = this._endeText(this._form.werte);
         const s = this.shadowRoot.querySelector("[data-stueck]");
@@ -3241,6 +3243,33 @@
     // „2 Packungen à 3 = 6 Stück“
     _packungen(x) { return `${x.menge} ${x.menge > 1 ? "Packungen" : "Packung"} à ${x.packung} = ${x.stueck} Stück`; }
 
+    // Neues Gerät: Der Name entsteht aus Gerätekategorie, Hersteller und Modell, bis man selbst einen eintippt. Leert man
+    // das Feld, gilt wieder die Vorgabe. Die Anzahl steht nicht im Namen, die Liste setzt sie davor.
+    _nameVorgabe() {
+      const f = this._form;
+      if (!f || f.id) return;
+      const w = f.werte;
+      if (!w.name.trim() || w.name === f.vorgabe) {
+        const t = (s) => String(s || "").trim();
+        const h = t(w.hersteller);
+        const m = t(w.modell);
+        f.vorgabe = [t(w.kategorie), m.toLowerCase().startsWith(h.toLowerCase()) && m ? "" : h, m].filter(Boolean).join(" ").slice(0, 160);
+        w.name = f.vorgabe;
+        const el = this.shadowRoot.querySelector('[data-f="name"]');
+        if (el && el.value !== w.name) el.value = w.name;
+      }
+      const s = this.shadowRoot.querySelector("[data-titel]");
+      if (s) s.textContent = this._titelText();
+    }
+
+    _titelText() {
+      const w = this._form.werte;
+      if (!w.name.trim()) return "Vorgabe: Gerätekategorie Hersteller Modell – die Anzahl setzt die Liste davor";
+      const zahl = (t) => { const n = String(t || "").trim() ? zahlLesen(t) : 1; return Number.isInteger(n) && n > 0 ? n : 1; };
+      const n = zahl(w.menge) * zahl(w.packung);
+      return `In der Liste: ${n > 1 ? `${n}${NB}×${NB}` : ""}${w.name.trim()}`;
+    }
+
     // Unter dem Feld „Stück je Packung“ beim Tippen: Stückzahl und Stückpreis
     _stueckText(w) {
       const n = String(w.menge || "").trim() ? zahlLesen(w.menge) : 1;
@@ -3330,7 +3359,7 @@
       // IP-Adressen aus der FRITZ!Box als Auswahl beim Tippen (Adresse mit Gerätenamen) – nichts wird geprüft
       const netz = (this._d.netz || []).map((n) => `<option value="${esc(n.ip)}" label="${esc(n.name)}">`).join("");
       const wahl = (k, werte) => `<select data-f="${k}">${Object.entries(werte).map(([a, n]) => `<option value="${a}"${f.werte[k] === a ? " selected" : ""}>${esc(n)}</option>`).join("")}</select>`;
-      const unten = { packung: `<small data-stueck>${esc(this._stueckText(f.werte))}</small>`, garantie_bis: `<small data-berechnet>${esc(this._endeText(f.werte))}</small>`, ip: netz ? "<small>Adressen aus der FRITZ!Box erscheinen als Auswahl</small>" : "" };
+      const unten = { name: f.id ? "" : `<small data-titel>${esc(this._titelText())}</small>`, packung: `<small data-stueck>${esc(this._stueckText(f.werte))}</small>`, garantie_bis: `<small data-berechnet>${esc(this._endeText(f.werte))}</small>`, ip: netz ? "<small>Adressen aus der FRITZ!Box erscheinen als Auswahl</small>" : "" };
       return `<div class="form" data-form data-anker="form"><h4><ha-icon icon="${f.id ? "mdi:pencil-outline" : "mdi:plus"}"></ha-icon>${f.id ? "Gerät bearbeiten" : "Neues Gerät"}</h4>
         ${FORM.map(([titel, icon, felder]) => `<h4 style="margin-top:12px"><ha-icon icon="${icon}"></ha-icon>${titel}</h4><div class="feld">${felder.map(([k, n, attr = "", liste]) => k === "kategorie" ? this._katHtml() : `<label class="${["name", "handbuch_url", "web_url", "fall_notiz"].includes(k) ? "breit" : ""}"><span>${n}</span><input data-f="${k}" data-fokus="f:${k}" value="${esc(f.werte[k] ?? "")}" ${attr} ${liste ? `list="pebs-gv-${liste}"` : ""}>${unten[k] || ""}</label>`).join("")}${titel === "Gerät" ? `<label><span>Zustand</span>${wahl("zustand", this._d.zustaende)}</label>` : titel === "Garantie" ? `<label><span>Art</span>${wahl("garantie_art", this._d.garantie_arten)}</label>` : ""}</div>`).join("")}
         <h4 style="margin-top:12px"><ha-icon icon="mdi:format-list-bulleted"></ha-icon>Weitere Angaben</h4>
@@ -3400,7 +3429,7 @@
       return this._hilfe("allgemein", "Wichtig zu wissen", [
         "<b>Was hier steht:</b> jedes Gerät mit Hersteller, Modell, Serien- und Artikelnummer, Bereich, Gerätekategorie, Standort, Kaufdaten, Garantie, Handbuch, Netzwerkdaten und Dokumenten – gruppiert nach Bereich. Ein Tipp auf die Überschrift klappt den Bereich zu.",
         "<b>Angaben am Gerät (neu in 2.2):</b> Aufgeklappt steht jede Angabe in einem eigenen Kästchen – oben klein, was es ist, direkt darunter kräftig der Wert. Der farbige Strich links trennt die Angaben voneinander.",
-        "<b>Neues Gerät:</b> mit <b>+</b> oben. Pflicht ist nur der Name. Was in kein Feld passt (Nennleistung, Netzeinstellung …), kommt unter „Weitere Angaben“.",
+        "<b>Neues Gerät:</b> mit <b>+</b> oben. Pflicht ist nur der Name. <b>Namensvorgabe (neu in 2.8):</b> Er entsteht von selbst aus Gerätekategorie, Hersteller und Modell, z. B. „Steckdose Meross mss210p“, bis du selbst etwas eintippst; leerst du das Feld, gilt wieder die Vorgabe. Die Anzahl steht in der Liste davor („4 × …“) und passt sich an, wenn du sie änderst. Was in kein Feld passt (Nennleistung, Netzeinstellung …), kommt unter „Weitere Angaben“.",
         "<b>Bereich und Gerätekategorie (neu in 2.4):</b> „Bereich“ (früher „Verwendungsbereich“) sagt, wofür das Gerät ist, die „Gerätekategorie“, was es ist – z. B. Steckdose, Kontaktsensor oder Poolartikel. Beim Bearbeiten öffnet ein Tipp auf die Kategorie eine Liste mit Suchfeld. Fehlt etwas, tippe den neuen Namen ein und wähle „… neu anlegen“ – nach dem Speichern steht er bei allen Geräten zur Auswahl, solange mindestens ein Gerät ihn hat. Bei neuen Geräten aus Vorschlägen und Dokumenten wird die Kategorie vorausgefüllt, wenn sie am Namen oder Modell zu erkennen ist. Die Suche oben findet auch Kategorien.",
         "<b>Alles auf- und zuklappen (neu in 2.7):</b> „Alle ausklappen“ und „Alle einklappen“ über der Liste gelten für die Bereiche. Das Doppelpfeil-Zeichen an der Überschrift eines Bereichs klappt alle Geräte und Gruppen darin auf oder zu, „Artikel ausklappen“ und „Artikel einklappen“ in einer geöffneten Gruppe deren Artikel.",
         "<b>Liste durcharbeiten (neu in 2.7):</b> Nach dem Speichern klappt das Gerät zu und bekommt die Marke „✓ gespeichert“. Die Liste bleibt stehen, das nächste Gerät steht gleich darunter – auch wenn das gespeicherte durch einen neuen Bereich an eine andere Stelle gewandert ist. Nur ein neu angelegtes Gerät wird noch angesprungen.",
@@ -3816,6 +3845,7 @@
       if (!this._kf) return;
       this._kf.werte.kategorie = knopf.dataset.wert;
       this._kf.kat = null;
+      if (this._kf === this._form) this._nameVorgabe();
       this._darstellen();
     }
 

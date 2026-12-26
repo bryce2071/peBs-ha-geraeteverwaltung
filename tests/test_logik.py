@@ -259,3 +259,7 @@ def test_packung_speichern_und_einmal_nachtragen():
     del vorher["packung_erkannt"]  # Speicher vor 2.6.0
     neu = L.speicher_sauber(vorher)
     assert neu["geraete"][gid]["packung"] == 3 and neu["packung_erkannt"]
+
+
+def test_netzteil_ist_keine_beleuchtung():
+    assert L.kategorie_raten("LED-Schaltnetzteil 12 V") == "Ladegerät & Netzteil"

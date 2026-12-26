@@ -35,6 +35,8 @@
   Auswahl `KATEGORIEN` plus benutzte eigene Werte. Geraten (`kategorie_raten`) wird nur bei neuen Geräten.
 - Nach dem Speichern eines vorhandenen Geräts nicht hinterherspringen (ab 2.7.0, `_stelleHalten`): Der Nutzer arbeitet die
   Liste von oben nach unten durch, das nächste Gerät soll an dieser Stelle stehen.
+- Namensvorgabe beim Anlegen von Hand (ab 2.8.0, `_nameVorgabe`): „<Kategorie> <Hersteller> <Modell>“. Die Anzahl wird nie in den
+  Namen gespeichert, die Karte setzt sie davor („6 × …“). Selbst Getipptes nicht überschreiben.
 - Packungen (ab 2.6.0): `menge` = gekaufte Packungen (wie Bestellung und Rechnung), `packung` = Stück je Packung. `name` bleibt
   der Originaltitel (Zuordnung zur Bestellliste); gezeigt werden `stueck` und `anzeige` aus `auswerten`. Erkannt wird nur bei
   neuen Geräten und einmalig beim Update (`packung_erkannt`), nie über Eingetragenes hinweg.
