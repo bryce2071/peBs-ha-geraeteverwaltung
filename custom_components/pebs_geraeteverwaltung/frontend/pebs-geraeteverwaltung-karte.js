@@ -13,7 +13,7 @@
  */
 (() => {
   const TAG = "pebs-geraeteverwaltung-karte";
-  const VERSION = "2.11.0";
+  const VERSION = "2.12.0";
   if (customElements.get(TAG)) return;
   const DOMAIN = "pebs_geraeteverwaltung";
   const HERKUNFT = "peBs Geräteverwaltung";
@@ -1107,6 +1107,16 @@
       .pebs-ak-laeuft::after, .pebs-ak-laeuft.pebs-ak-rund, .pebs-ak-ok .pebs-ak-ikon, .pebs-ak-fehler { animation:none; }
     }
   `;
+
+  // ------------------------------------------------------------------ Zeile „Zuletzt aktualisiert“ (gleich in allen peBs-Karten)
+  // Steht neben jedem Aktualisieren-Knopf: immer mit Datum und Uhrzeit, z. B. „Zuletzt aktualisiert: 27.12.2026, 17:13 Uhr“.
+  // zeit: ISO-Text, Millisekunden oder leer (dann „noch nie“). Reiner Text ohne HTML.
+  const pebsStand = (zeit) => {
+    const d = new Date(typeof zeit === "string" ? zeit.trim().replace(/^(\d{4}-\d{2}-\d{2}) (?=\d)/, "$1T") : zeit || NaN);
+    if (Number.isNaN(d.getTime())) return "Zuletzt aktualisiert: noch nie";
+    const z = (n) => String(n).padStart(2, "0");
+    return `Zuletzt aktualisiert: ${z(d.getDate())}.${z(d.getMonth() + 1)}.${d.getFullYear()}, ${z(d.getHours())}:${z(d.getMinutes())} Uhr`;
+  };
   // ------------------------------------------------------------------ Ende „Animierter Aktualisieren-Knopf“
 
   // ------------------------------------------------------------------ ✕ zum Leeren (gleich in allen peBs-Karten)
@@ -3061,7 +3071,7 @@
       let inhalt = "";
       try { inhalt = this._inhaltHtml(); } catch (e) { inhalt = `<div class="fehlertext">Darstellung fehlgeschlagen: ${esc(e.message)}</div>`; }
       root.innerHTML = `<style>${STIL}</style><ha-card class="${this._mehr ? "wahl" : ""}">
-        <div class="kopf"><ha-icon icon="mdi:devices"></ha-icon><div class="t">${esc(this._c.titel)}<div class="stand">${esc([`${this._d.zaehler.geraete || 0} Geräte`, st.zeit ? `Stand ${zeit(st.zeit)}` : "wird nach dem Start gelesen"].join(" · "))}</div></div>
+        <div class="kopf"><ha-icon icon="mdi:devices"></ha-icon><div class="t">${esc(this._c.titel)}<div class="stand">${esc([`${this._d.zaehler.geraete || 0} Geräte`, st.zeit ? pebsStand(st.zeit) : "wird nach dem Start gelesen"].join(" · "))}</div></div>
           <button class="rund ${this._form && !this._form.id ? "an" : ""}" data-aktion="neu" title="Neues Gerät" aria-label="Neues Gerät"><ha-icon icon="mdi:plus"></ha-icon></button>
           <button class="rund" data-aktion="aktualisieren" data-pebs-ak="" data-pebs-ak-text="Wird gelesen …|Gelesen|Nicht gelesen" title="Neu laden" aria-label="Aktualisieren"><ha-icon icon="mdi:refresh"></ha-icon></button>
           ${this._d.admin ? `<button class="rund ${this._einst ? "an" : ""}" data-aktion="einst" title="Einstellungen" aria-label="Einstellungen"><ha-icon icon="mdi:cog-outline"></ha-icon></button>` : ""}
@@ -3494,6 +3504,7 @@
 
     _hilfeAllgemein() {
       return this._hilfe("allgemein", "Wichtig zu wissen", [
+        "<b>Zuletzt aktualisiert (neu in 2.12):</b> Beim ⟳ steht immer mit Datum und Uhrzeit, wann die Daten zuletzt geholt wurden. Drückst du darauf, dreht es sich, bis es fertig ist – danach steht dort die neue Zeit.",
         "<b>Was hier steht:</b> jedes Gerät mit Hersteller, Modell, Serien- und Artikelnummer, Bereich, Gerätekategorie, Standort, Kaufdaten, Garantie, Handbuch, Netzwerkdaten und Dokumenten – gruppiert nach Bereich. Ein Tipp auf die Überschrift klappt den Bereich zu.",
         "<b>Gibt es das Gerät schon? (neu in 2.11):</b> Nennt ein Dokument ein Gerät, das hier sicher schon steht (gleiche Seriennummer), hängt die Geräteverwaltung das Dokument nur an – es entsteht kein zweites. Ist es nicht sicher, fragt der peBs Assistent unter „Zu entscheiden“ „Ist das doppelt?“ und zeigt das neue und das vorhandene Gerät mit ihren Dokumenten direkt darunter; was abweicht, ist orange.",
         "<b>Angaben am Gerät (neu in 2.2):</b> Aufgeklappt steht jede Angabe in einem eigenen Kästchen – oben klein, was es ist, direkt darunter kräftig der Wert. Der farbige Strich links trennt die Angaben voneinander.",
