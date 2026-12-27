@@ -20,7 +20,7 @@
   `garantie`, `garantie_daten`, `garantie_speichern`, `auswerten`, `verbund_suchen`.
 - `quellen.py`: Paperless (nur lesen), Geräteverzeichnis (`HA_OHNE` = Integrationen ohne echte Geräte), FRITZ!Box Tools
   (`entry.runtime_data.devices`, sonst `device_tracker`).
-- `kern.py`: Takt, Dienste, Fundstelle der Karte. `nach_start.py` ist in allen peBs-Integrationen gleich.
+- `kern.py`: Speicher, Dienste, Fundstelle der Karte. `nach_start.py` ist in allen peBs-Integrationen gleich.
 - Karte: gemeinsame Bausteine (`PebsPosition` … `PebsVerbund`) wie in allen peBs-Karten – Änderungen überall mitziehen.
 - peBs Assistent ab 1.81.0 ruft `aus_dokument` auf und springt mit `?pebs_geraet=<id>&pebs_geraet_form=1` hierher.
 
@@ -30,6 +30,17 @@
   `garantie_speichern`, Zuordnung in `_ZU_GERAET`; v1234abcd ↔ g1234abcd). Nie umgekehrt.
 - IP-Adresse: freies Feld ohne Prüfung und ohne Abfragen (feste Adressen). Aus der FRITZ!Box kommt nur die Adresse –
   keine Vorschläge und keine Geräte. Kein Takt: gelesen wird beim Öffnen der Karte.
+- IP-Adresse eintragen: beim Tippen Auswahl aus den Adressen der FRITZ!Box; ist das Feld beim Speichern leer und die
+  MAC-Adresse bekannt, wird sie einmal gefüllt (`kern._ip_ergaenzen`). Danach ändert sie sich nie von selbst.
+- In die Garantieablaufliste kommt jedes Gerät mit Kaufdatum oder Garantieangabe (`in_garantieliste`). Beleg dort sind nur
+  Dokumente der Art Rechnung oder Garantiekarte (`GARANTIE_DOKUMENTE`). Löschen hier entfernt das Gerät auch dort, und der
+  Kauf kommt dort nicht wieder als Vorschlag. „Rechnung hochladen“ (`_a_hochladen`) geht über deren Dienst `beleg`
+  (`erwarten`) und den peBs Assistenten.
+- Einmalige Übernahme am 26.12.2026: alle Einträge der Garantieablaufliste wurden Geräte (`garantie_uebernommen`);
+  sie läuft kein zweites Mal.
+- Vorschläge aus Home Assistant (ab 2.0.1): ohne „FRITZ!Box Tracked device“ (alles, was nur die FRITZ!Box kennt), ohne
+  reine Software (`HA_OHNE`) und ohne Teile der NAS (`_TEIL`). Hängt ein Gerät an der FRITZ!Box (Thermostat, Steckdose),
+  werden deren Adresse und Link nicht übernommen.
 - `kaufpreis` ist immer der Gesamtpreis (Anzahl × Einzelpreis); `einzelpreis` gibt es nur als Eingabe des Dienstes `geraet`.
 - `bereich` heißt überall „Bereich“ (nicht mehr Verwendungsbereich). `kategorie` (ab 2.4.0): was für ein Gerät es ist;
   Auswahl `KATEGORIEN` plus benutzte eigene Werte. Geraten (`kategorie_raten`) wird nur bei neuen Geräten.
