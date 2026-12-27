@@ -13,7 +13,7 @@
  */
 (() => {
   const TAG = "pebs-geraeteverwaltung-karte";
-  const VERSION = "2.9.1";
+  const VERSION = "2.9.2";
   if (customElements.get(TAG)) return;
   const DOMAIN = "pebs_geraeteverwaltung";
   const HERKUNFT = "peBs Geräteverwaltung";
@@ -268,6 +268,8 @@
   // Anfang zu sehen ist ({ ganz: true }: das ganze Element, wenn es passt); nur Sprünge aus einer anderen Karte dürfen
   // mit { oben: true } an den oberen Rand. Erkannt werden Elemente am Merkmal (data-…, id, name, for, href; sonst Tag und
   // Klassen) und ihrer Nummer darunter – so übersteht der Halt das Neuzeichnen (innerHTML).
+  // „Weitere zeigen“ (Attribut data-pebs-weiter am Knopf, bei Umschaltern nur im zugeklappten Zustand): gehalten wird,
+  // was über dem Knopf steht, nicht der Knopf oder das Nächste – neue Zeilen wachsen nach unten, die Ansicht bleibt stehen.
   // Einbinden: PebsPosition.anbinden(this.shadowRoot) direkt nach attachShadow; mehrfaches Anbinden schadet nicht.
   class PebsPosition {
     static anbinden(wurzel) {
@@ -478,6 +480,9 @@
       kette.sort((a, b) => b.sel.includes("[") - a.sel.includes("["));
       const oben = this.obenFinden();
       if (oben) kette.push(oben); // zur Not: was oben im Bild ist
+      const weiter = pfad.find((n) => n?.nodeType === 1 && n.hasAttribute?.("data-pebs-weiter"));
+      const fest = weiter ? this.darueber(weiter) : null;
+      if (fest) kette.splice(0, kette.length, fest);
       if (!kette.length) return;
       PebsPosition.alle.add(this);
       this.anschliessen();
@@ -485,6 +490,18 @@
       this.halt = { kette, seit: jetzt, ende: jetzt + PebsPosition.FENSTER, max: jetzt + PebsPosition.MAX,
         hoehe: host.getBoundingClientRect().height || 0 };
       this.wecker();
+    }
+
+    // Was über einem Knopf „Weitere zeigen“ steht (am Knopf hochsteigen, bis davor etwas mit Merkmal kommt)
+    darueber(knopf) {
+      for (let n = knopf; n && n.getRootNode?.() === this.wurzel; n = n.parentElement) {
+        const oben = n.getBoundingClientRect().top;
+        for (let v = n.previousElementSibling; v; v = v.previousElementSibling) {
+          const k = v.getBoundingClientRect().bottom <= oben + 1 ? this.eintrag(v) : null;
+          if (k) return { ...k, danach: null, davor: null };
+        }
+      }
+      return null;
     }
 
     eintrag(el) {
@@ -3367,7 +3384,7 @@
           <div class="klein">${esc([[w.hersteller, w.modell].filter(Boolean).join(" "), w.seriennummer ? `SN ${w.seriennummer}` : "", w.standort, w.ip, v.integration].filter(Boolean).join(" · "))}</div>
           <div class="knoepfe treffer" style="border:0;padding:0"><button class="k mini haupt" data-aktion="vorschlag|uebernehmen" data-key="${esc(v.key)}"><ha-icon icon="mdi:plus"></ha-icon>Übernehmen</button><button class="k mini" data-aktion="vorschlag|verwerfen" data-key="${esc(v.key)}"><ha-icon icon="mdi:eye-off-outline"></ha-icon>Ausblenden</button>
           ${geraete.length ? this._zuKnopfHtml(v) : ""}</div>${geraete.length && this._zuAuf?.key === v.key ? this._zuListeHtml(v, geraete) : ""}${v.gleich ? `<div class="klein" style="color:${ORANGE}">${v.sicher ? "Gleiche Seriennummer wie" : "Ähnlich wie"} „${esc(this._geraet(v.gleich)?.name || "")}“</div>` : ""}</div>`; }).join("") || `<div class="leer">${this._suche ? "Nichts gefunden." : "Keine Vorschläge."}</div>`}
-        ${liste.length > zeigen.length ? `<div class="knoepfe"><button class="k" data-aktion="vMehr"><ha-icon icon="mdi:chevron-down"></ha-icon>Weitere ${Math.min(30, liste.length - zeigen.length)} von ${liste.length - zeigen.length} zeigen</button></div>` : ""}
+        ${liste.length > zeigen.length ? `<div class="knoepfe"><button class="k" data-aktion="vMehr" data-pebs-weiter><ha-icon icon="mdi:chevron-down"></ha-icon>Weitere ${Math.min(30, liste.length - zeigen.length)} von ${liste.length - zeigen.length} zeigen</button></div>` : ""}
         ${this._d.verworfen ? `<div class="knoepfe"><button class="k mini" data-aktion="vorschlag|wieder"><ha-icon icon="mdi:restore"></ha-icon>${this._d.verworfen} ausgeblendete wieder zeigen</button></div>` : ""}`;
     }
 
@@ -3615,13 +3632,17 @@
       v.lauf = lauf;
       v.breite = this._ansichtBreite(v.el.parentNode);
       const bis = Math.min(v.bis, v.seiten);
-      v.el.innerHTML = `${this._ansichtLeiste(v)}<div class="seiten ${v.zoom <= 1 ? "passt" : ""}"></div>${v.seiten > bis ? `<div class="knoepfe"><button class="k mini" data-ansicht="mehr"><ha-icon icon="mdi:chevron-down"></ha-icon>Weitere Seiten (${v.seiten - bis})</button></div>` : ""}`;
+      // Höhe halten, bis die Seiten wieder da sind – sonst rutscht die Ansicht beim Nachladen weg
+      const hoehe = v.el.offsetHeight;
+      if (hoehe) v.el.style.minHeight = `${hoehe}px`;
+      const fertig = () => { if (v.lauf === lauf && v.el) v.el.style.minHeight = ""; };
+      v.el.innerHTML = `${this._ansichtLeiste(v)}<div class="seiten ${v.zoom <= 1 ? "passt" : ""}"></div>${v.seiten > bis ? `<div class="knoepfe"><button class="k mini" data-ansicht="mehr" data-pebs-weiter><ha-icon icon="mdi:chevron-down"></ha-icon>Weitere Seiten (${v.seiten - bis})</button></div>` : ""}`;
       const seiten = v.el.querySelector(".seiten");
       // so breit wie der Platz, auf großen Bildschirmen höchstens 640 px (ein Kassenzettel wäre sonst riesig)
       const innen = Math.max(200, Math.min(640, (seiten.clientWidth || v.breite) - 16));
       const dichte = Math.min(window.devicePixelRatio || 1, 3);
       for (let nr = 1; nr <= bis; nr++) {
-        if (v.lauf !== lauf || !v.pdf) return;
+        if (v.lauf !== lauf || !v.pdf) { fertig(); return; }
         try {
           const seite = await v.pdf.getPage(nr);
           const v1 = seite.getViewport({ scale: 1 });
@@ -3636,10 +3657,11 @@
           v.aufgaben.push(aufgabe);
           await aufgabe.promise;
         } catch (err) {
-          if (err?.name === "RenderingCancelledException") return;
+          if (err?.name === "RenderingCancelledException") { fertig(); return; }
           seiten.insertAdjacentHTML("beforeend", `<div class="klein fehlertext">Seite ${nr} lässt sich nicht zeichnen: ${esc(err?.message || err)}</div>`);
         }
       }
+      fertig();
     }
 
     _bildZoom(v) {

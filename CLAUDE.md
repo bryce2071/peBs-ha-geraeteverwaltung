@@ -48,3 +48,8 @@
   mit dem Feld `gruppe` (`u…`), Name in `gruppen`. Legt Claude Geräte an, die zusammen ein Teil ergeben, gleich als Gruppe:
   Dienst `geraet` mit `gruppe: "<Name>"` oder danach `gruppe` (`speichern` mit `name` und `ids`). Unabhängige Geräte aus
   einer Bestellung bleiben einzeln. Von Hand Getrenntes (`gruppen_nicht`) nicht wieder zusammenfügen.
+
+## Weitere zeigen: Ansicht bleibt stehen (ab 2.9.2)
+
+- Jeder Knopf, der Zeilen nachlädt („Weitere zeigen“, „Alle … zeigen“), bekommt das Attribut `data-pebs-weiter` (bei
+  Umschaltern nur zugeklappt). `PebsPosition` hält dann fest, was über dem Knopf steht; die neuen Zeilen wachsen nach unten.
