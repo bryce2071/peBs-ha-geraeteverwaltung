@@ -59,6 +59,11 @@
   - Eine Gruppe zählt in den Zählern als ein Gerät (`anzahl` in `auswerten`). An die Garantieablaufliste gehen die Artikel einzeln.
   - Karte: `_paketHtml` (Gruppe in der Liste), `_gruppeFormHtml` (anlegen und bearbeiten), Aktionen `_a_gr…`.
 - Anzahl, Einzelpreis, Gesamtpreis sind im Formular eigene Felder und rechnen gegenseitig mit (`_preisRechnen`).
+- Angaben am aufgeklappten Gerät (ab 2.2.0, Wunsch: „schnell erfassbar fürs Auge“, stärker abgetrennt): jede Angabe ein
+  eigenes Kästchen (`.werte > div`, erzeugt von `z()` und `gruppe()` in `_detailsHtml`) – grau hinterlegt, farbiger
+  Trennstrich links, Bezeichnung klein oben, Wert kräftig direkt darunter. Nie wieder Bezeichnung links und Wert
+  rechtsbündig. Spalten in allen Blöcken gleich breit (`auto-fill`), unter 520 px Kartenbreite zwei Spalten; Notiz und
+  Garantiefall über die ganze Breite (`breit`). Neue Angaben über `z()` ergänzen.
 - „Gehört zu …“ bei den Vorschlägen (ab 2.1.0): Suchfeld mit Trefferliste statt `<select>`, weil die Liste zu lang wurde
   (`_zuKnopfHtml`, `_zuListeHtml`, `_zuTreffer`). Lange Auswahllisten immer mit Suche; beim Tippen nur die Treffer neu
   zeichnen, nicht das Feld.
