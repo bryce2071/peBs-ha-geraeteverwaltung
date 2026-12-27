@@ -14,7 +14,7 @@ from homeassistant.helpers.dispatcher import async_dispatcher_send
 from homeassistant.helpers.storage import Store
 from homeassistant.util import dt as dt_util
 
-from . import logik, quellen
+from . import erkannt, logik, quellen
 from .const import (
     BELEG_URL,
     DOK_ARTEN,
@@ -158,12 +158,14 @@ class Kern:
         if name == "verbund_suchen":
             return {"ok": True, "name": NAME, "karte": KARTE_TYP,
                     "treffer": logik.verbund_suchen(self.erg.get("geraete") or [], d.get("bezuege"), KARTE_TYP)}
+        if name == "assistent_offen":  # ab 2.10.0: Geräte aus Dokumenten, bei denen etwas zu klären ist
+            return {"ok": True, "name": NAME, "gruppen": erkannt.offen(self.sp) if admin else []}
         if name == "diagnose":
             return {**logik.diagnose(self.sp, self.erg), "version": VERSION, "stand": self.stand["zeit"],
                     "fehler": self.stand["fehler"], "ha": len(self.ha), "fritz": len(self.netz),
                     "paperless": self.paperless.zugang() is not None}
         if not admin and name in ("dokument", "dokumente_suchen", "vorschlag", "aus_dokument", "einstellungen",
-                                  "garantie_speichern"):
+                                  "garantie_speichern", "geraete_erkannt", "assistent_entscheiden", "verbund_korrektur"):
             return {"ok": False, "fehler": "Das dürfen nur Administratoren."}
         if name == "garantie_daten":  # für peBs Garantieablaufliste
             return {"ok": True, "uebernommen": self.sp["garantie_uebernommen"],
@@ -196,7 +198,16 @@ class Kern:
         elif name == "aus_dokument":
             erg = logik.dokument_uebernehmen(self.sp, d, zeit)
             if erg.get("ok"):
+                erkannt.von_hand_uebernommen(self.sp, d)
                 erg.update(pfad=((await self.ort()).get("eigen") or {}).get("pfad") or "", parameter=PARAM)
+        elif name == "geraete_erkannt":  # der peBs Assistent meldet die Geräte eines ausgewerteten Dokuments
+            erg = erkannt.verarbeiten(self.sp, d, zeit)
+        elif name == "assistent_entscheiden":
+            erg = erkannt.entscheiden(self.sp, d, zeit)
+        elif name == "verbund_korrektur":
+            erg, geaendert = erkannt.korrektur(self.sp, d, zeit)
+            if not geaendert:
+                return erg
         elif name == "einstellungen":
             self.sp["einstellungen"] = logik.einstellungen_sauber({**self.sp["einstellungen"], **d})
             erg = {"ok": True, "text": "Gespeichert."}

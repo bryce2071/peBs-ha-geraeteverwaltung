@@ -354,6 +354,106 @@
           "description": "Sichtbarkeit der Garantieliste mitnehmen."
         }
       }
+    },
+    "geraete_erkannt": {
+      "name": "Geräte aus einem Dokument",
+      "description": "Der peBs Assistent meldet die Geräte eines ausgewerteten Dokuments: neue werden angelegt, vorhandene verknüpft, Unklares wird gefragt.",
+      "fields": {
+        "dokument": {
+          "name": "Dokument",
+          "description": "Dokument."
+        },
+        "paperless_id": {
+          "name": "Paperless-Kennung",
+          "description": "Paperless-Kennung."
+        },
+        "titel": {
+          "name": "Titel",
+          "description": "Titel."
+        },
+        "art": {
+          "name": "Art",
+          "description": "Art."
+        },
+        "absender": {
+          "name": "Absender",
+          "description": "Absender."
+        },
+        "datum": {
+          "name": "Datum",
+          "description": "Datum."
+        },
+        "eckdaten": {
+          "name": "Eckdaten",
+          "description": "Eckdaten."
+        },
+        "geraete": {
+          "name": "Geräte",
+          "description": "Geräte."
+        }
+      }
+    },
+    "assistent_offen": {
+      "name": "Offene Entscheidungen",
+      "description": "Geräte aus Dokumenten, bei denen etwas zu klären ist (nur Antwort).",
+      "fields": {
+        "mit_verworfen": {
+          "name": "Mit Verworfenem",
+          "description": "Mit Verworfenem."
+        }
+      }
+    },
+    "assistent_entscheiden": {
+      "name": "Entscheiden",
+      "description": "Eine offene Frage zu einem Gerät aus einem Dokument beantworten.",
+      "fields": {
+        "gruppe": {
+          "name": "Gruppe",
+          "description": "Gruppe."
+        },
+        "id": {
+          "name": "Eintrag",
+          "description": "Eintrag."
+        },
+        "aktion": {
+          "name": "Aktion",
+          "description": "Aktion."
+        },
+        "werte": {
+          "name": "Werte",
+          "description": "Werte."
+        }
+      }
+    },
+    "verbund_korrektur": {
+      "name": "Dokument korrigieren",
+      "description": "Für den peBs Assistenten: was ein Dokument hier bewirkt hat ansehen, zurücknehmen, ändern oder annehmen.",
+      "fields": {
+        "aktion": {
+          "name": "Aktion",
+          "description": "Aktion."
+        },
+        "dokument": {
+          "name": "Dokument",
+          "description": "Dokument."
+        },
+        "paperless_id": {
+          "name": "Paperless-Kennung",
+          "description": "Paperless-Kennung."
+        },
+        "id": {
+          "name": "Eintrag",
+          "description": "Eintrag."
+        },
+        "wert": {
+          "name": "Neuer Wert",
+          "description": "Neuer Wert."
+        },
+        "angaben": {
+          "name": "Angaben aus dem Dokument",
+          "description": "Angaben aus dem Dokument."
+        }
+      }
     }
   }
 }

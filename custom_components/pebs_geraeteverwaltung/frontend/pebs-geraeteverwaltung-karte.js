@@ -13,7 +13,7 @@
  */
 (() => {
   const TAG = "pebs-geraeteverwaltung-karte";
-  const VERSION = "2.9.2";
+  const VERSION = "2.10.0";
   if (customElements.get(TAG)) return;
   const DOMAIN = "pebs_geraeteverwaltung";
   const HERKUNFT = "peBs Geräteverwaltung";
@@ -3509,6 +3509,7 @@
         "<b>Gruppen (neu in 2.3):</b> Käufe aus mehreren Artikeln stehen als <b>ein</b> Teil in der Liste, mit Gesamtpreis und Garantie. Ein Tipp öffnet die Artikel; jeder behält seine eigenen Angaben. <b>Zusammenfügen:</b> am Gerät „Zu Gruppe …“ oder oben beim Hinweis „Bestellungen mit mehreren Artikeln“. <b>Ändern:</b> „Gruppe bearbeiten“ – Name ändern, Artikel an- und abhaken. <b>Trennen:</b> „Aus Gruppe nehmen“ am einzelnen Artikel oder „Auflösen“ für die ganze Gruppe; gelöscht wird dabei nichts. Kommt später ein Artikel mit derselben Bestellnummer dazu, landet er von selbst in der Gruppe. In den Zählern oben zählt eine Gruppe als ein Gerät.",
         "<b>Rechnung:</b> Dokumente mit der Art „Rechnung / Kassenzettel“ oder „Garantiekarte“ sind auch in der Garantieliste der Beleg. „Rechnung hochladen“ springt in den peBs Assistenten; sobald das Dokument in Paperless ist, kommt es von selbst ans Gerät.",
         "<b>IP-Adresse:</b> ein freies Feld. Beim Tippen erscheinen die Adressen aus der FRITZ!Box als Auswahl, und bei bekannter MAC-Adresse wird ein leeres Feld beim Speichern einmal gefüllt. Danach ändert sich nichts mehr von selbst: keine Prüfung, keine Abfragen.",
+        "<b>Geräte aus Dokumenten (neu in 2.10):</b> Nennt eine Rechnung, ein Handbuch oder ein Typenschild im peBs Assistenten ein Gerät, prüft die Geräteverwaltung zuerst, ob es schon in der Liste steht. Gleiche Seriennummer: Das Dokument wird angehängt, nur leere Felder werden ergänzt. Eindeutig neu: Das Gerät wird automatisch angelegt. Ähnlich oder unsicher: Du wirst im Assistenten unter „Zu entscheiden“ gefragt, ob es dasselbe ist. Zurücknehmen („War kein Gerät“) oder ein anderes Gerät wählen kannst du im Assistenten im Dokument unter „Verarbeitet und weitergeleitet an“ – auch das ist rückgängig zu machen.",
         "<b>Vorschläge:</b> Geräte aus Home Assistant. „Übernehmen“ legt das Gerät an, „Gehört zu …“ mit „Verknüpfen“ ergänzt ein vorhandenes (nur leere Felder). <b>Neu in 2.1:</b> „Gehört zu …“ öffnet ein Suchfeld – tippe einen Teil von Name, Hersteller, Modell, Bereich oder Standort und wähle das Gerät aus der Liste. „Ausblenden“ nimmt den Vorschlag weg. Nichts kommt ohne dein Zutun in die Liste.",
         "<b>Handbuch:</b> als Link eintragen oder das PDF aus Paperless unter „Dokument suchen“ zuordnen und als „Handbuch“ markieren.",
         "<b>Angaben fehlen:</b> Die Kachel oben zeigt Geräte ohne Seriennummer, Kaufdatum, Rechnung, Garantie oder Handbuch. Ein Tipp filtert die Liste, ein Tipp auf „Geräte“ zeigt wieder alle.",

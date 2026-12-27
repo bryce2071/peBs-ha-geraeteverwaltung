@@ -53,3 +53,17 @@
 
 - Jeder Knopf, der Zeilen nachlädt („Weitere zeigen“, „Alle … zeigen“), bekommt das Attribut `data-pebs-weiter` (bei
   Umschaltern nur zugeklappt). `PebsPosition` hält dann fest, was über dem Knopf steht; die neuen Zeilen wachsen nach unten.
+
+## Geräte aus Dokumenten (ab 2.10.0)
+
+- Wunsch des Nutzers: Geräte legt der peBs Assistent automatisch an, aber erst nach der Prüfung, ob es sie schon gibt; im
+  Zweifel fragen („gibt es eventuell schon, ist das dasselbe?“); alles zurücknehmbar („War kein Gerät“).
+- `erkannt.py` (ohne Home Assistant), Speicher `sp["erkannt"]` (je Gerät eines Dokuments: `dok`, `pid`, `werte`, `status`
+  angelegt | verknuepft | frage | nein, `gid`, `felder` = ergänzte Angaben für das Zurücknehmen, `kopie` = entferntes Gerät).
+  `verarbeiten` (Dienst `geraete_erkannt`): gleiche Seriennummer oder Dokument hängt schon daran → verknüpfen (nur leere
+  Felder); gleiches Modell, gleiche Artikelnummer oder ähnlicher Name → fragen; `sicherheit` hoch und nichts Ähnliches →
+  anlegen; sonst fragen. „nein“ und von Hand Gelöschtes gelten auch nach dem neuen Auswerten.
+- `assistent_offen`/`assistent_entscheiden`: die Fragen unter „Zu entscheiden“ im Assistenten. `verbund_korrektur`:
+  Vertrag in `docs/verbund.md` im Repo peBs-Assistent, Punkt 9.
+- Hat ein automatisch angelegtes Gerät noch andere Dokumente oder ein Home-Assistant-Gerät, löst „War kein Gerät“ nur das
+  Dokument – das Gerät bleibt.

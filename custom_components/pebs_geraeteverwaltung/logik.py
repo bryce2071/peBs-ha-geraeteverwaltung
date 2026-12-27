@@ -407,6 +407,12 @@ def geraet_sauber(roh: Any) -> dict[str, Any] | None:
     return e
 
 
+def _erkannt_sauber(roh: Any) -> dict[str, Any]:
+    from .erkannt import sauber  # noqa: PLC0415 – erkannt.py baut auf dieser Datei auf
+
+    return sauber(roh)
+
+
 def speicher_sauber(roh: Any) -> dict[str, Any]:
     r = roh if isinstance(roh, dict) else {}
     geraete: dict[str, dict[str, Any]] = {}
@@ -435,6 +441,7 @@ def speicher_sauber(roh: Any) -> dict[str, Any]:
     return {"version": SPEICHER_VERSION, "geraete": geraete, "verworfen": verworfen, "gruppen": gruppen,
             "gruppen_nicht": list(dict.fromkeys(nicht))[-MAX_EINTRAEGE:],
             "garantie_uebernommen": txt(r.get("garantie_uebernommen"), 40), "packung_erkannt": True,
+            "erkannt": _erkannt_sauber(r.get("erkannt")),
             "einstellungen": einstellungen_sauber(r.get("einstellungen"))}
 
 

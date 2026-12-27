@@ -254,3 +254,68 @@ garantie_speichern:
     nur_admins:
       selector:
         boolean:
+geraete_erkannt:
+  fields:
+    dokument:
+      selector:
+        text:
+    paperless_id:
+      selector:
+        text:
+    titel:
+      selector:
+        text:
+    art:
+      selector:
+        text:
+    absender:
+      selector:
+        text:
+    datum:
+      selector:
+        text:
+    eckdaten:
+      selector:
+        object:
+    geraete:
+      selector:
+        object:
+assistent_offen:
+  fields:
+    mit_verworfen:
+      selector:
+        boolean:
+assistent_entscheiden:
+  fields:
+    gruppe:
+      selector:
+        text:
+    id:
+      selector:
+        text:
+    aktion:
+      selector:
+        text:
+    werte:
+      selector:
+        object:
+verbund_korrektur:
+  fields:
+    aktion:
+      selector:
+        text:
+    dokument:
+      selector:
+        text:
+    paperless_id:
+      selector:
+        text:
+    id:
+      selector:
+        text:
+    wert:
+      selector:
+        text:
+    angaben:
+      selector:
+        object:

@@ -354,6 +354,106 @@
           "description": "Keep the visibility of the warranty list."
         }
       }
+    },
+    "geraete_erkannt": {
+      "name": "Devices from a document",
+      "description": "peBs Assistent reports the devices of an evaluated document: new ones are created, known ones linked, unclear ones asked.",
+      "fields": {
+        "dokument": {
+          "name": "Document",
+          "description": "Document."
+        },
+        "paperless_id": {
+          "name": "Paperless ID",
+          "description": "Paperless ID."
+        },
+        "titel": {
+          "name": "Title",
+          "description": "Title."
+        },
+        "art": {
+          "name": "Type",
+          "description": "Type."
+        },
+        "absender": {
+          "name": "Sender",
+          "description": "Sender."
+        },
+        "datum": {
+          "name": "Date",
+          "description": "Date."
+        },
+        "eckdaten": {
+          "name": "Key data",
+          "description": "Key data."
+        },
+        "geraete": {
+          "name": "Devices",
+          "description": "Devices."
+        }
+      }
+    },
+    "assistent_offen": {
+      "name": "Open decisions",
+      "description": "Devices from documents that need a decision (response only).",
+      "fields": {
+        "mit_verworfen": {
+          "name": "Include dismissed",
+          "description": "Include dismissed."
+        }
+      }
+    },
+    "assistent_entscheiden": {
+      "name": "Decide",
+      "description": "Answer an open question about a device from a document.",
+      "fields": {
+        "gruppe": {
+          "name": "Group",
+          "description": "Group."
+        },
+        "id": {
+          "name": "Entry",
+          "description": "Entry."
+        },
+        "aktion": {
+          "name": "Action",
+          "description": "Action."
+        },
+        "werte": {
+          "name": "Values",
+          "description": "Values."
+        }
+      }
+    },
+    "verbund_korrektur": {
+      "name": "Correct a document",
+      "description": "For peBs Assistent: view, undo, change or accept what a document did here.",
+      "fields": {
+        "aktion": {
+          "name": "Action",
+          "description": "Action."
+        },
+        "dokument": {
+          "name": "Document",
+          "description": "Document."
+        },
+        "paperless_id": {
+          "name": "Paperless ID",
+          "description": "Paperless ID."
+        },
+        "id": {
+          "name": "Entry",
+          "description": "Entry."
+        },
+        "wert": {
+          "name": "New value",
+          "description": "New value."
+        },
+        "angaben": {
+          "name": "Document details",
+          "description": "Document details."
+        }
+      }
     }
   }
 }
