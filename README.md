@@ -9,7 +9,7 @@ Home-Assistant-Integration mit Karte: alle Geräte im Haus an einer Stelle.
 - **Packungen:** „Stück je Packung“ (aus dem Titel erkannt, z. B. „3er-Pack“) – die Liste zeigt die Stückzahl, dazu den Stückpreis.
 - **Auf- und Zuklappen:** alle Bereiche, alle Geräte eines Bereichs, alle Artikel einer Gruppe. Nach dem Speichern bleibt die
   Liste stehen, das nächste Gerät folgt.
-- **Mehrfachauswahl:** Bereich, Gerätekategorie und Zustand für viele Geräte auf einmal setzen (Karte oder Dienst `mehrere`).
+- **Mehrfachauswahl:** Bereich, Gerätekategorie, Zustand und automatische Überschrift für viele Geräte auf einmal setzen (Karte oder Dienst `mehrere`).
 - **Gruppen:** Käufe aus mehreren Artikeln stehen als ein Teil in der Liste – zusammenfügen, ändern und trennen in der
   Karte oder mit dem Dienst `gruppe`.
 - **Vorschläge** aus Home Assistant, mit Suchfeld beim Verknüpfen („Gehört zu …“). Nichts wird ohne Zustimmung eingetragen.

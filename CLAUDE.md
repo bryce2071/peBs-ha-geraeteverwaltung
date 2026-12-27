@@ -42,7 +42,11 @@
 - Packungen (ab 2.6.0): `menge` = gekaufte Packungen (wie Bestellung und Rechnung), `packung` = Stück je Packung. `name` bleibt
   der Originaltitel (Zuordnung zur Bestellliste); gezeigt werden `stueck` und `anzeige` aus `auswerten`. Erkannt wird nur bei
   neuen Geräten und einmalig beim Update (`packung_erkannt`), nie über Eingetragenes hinweg.
-- Mehrfachauswahl (ab 2.5.0): `_mehr` in der Karte, Dienst `mehrere`. „Nicht mehr in Verwendung“ ist kein Zustand, sondern
+- Alles auf- und zuklappen (ab 2.7.0): „Alle ausklappen/einklappen“ über der Liste gilt für die Bereiche (`_a_alleBereiche`,
+  `_zu`), der Doppelpfeil an der Überschrift für die Geräte darin und in einer offenen Gruppe für ihre Artikel (`_a_alleDrin`,
+  `_offen`). Kommt eine neue Ebene dazu, dort dasselbe anbieten.
+- Mehrfachauswahl (ab 2.5.0): `_mehr` in der Karte, Dienst `mehrere` (`bereich`, `kategorie`, `zustand`, ab 2.9.0 `titel_auto`;
+  nur Übergebenes ändert sich, bei einem Fehler nichts). „Nicht mehr in Verwendung“ ist kein Zustand, sondern
   `archiviert` (Ausgemustert).
 - Gruppen (ab 2.3.0): Käufe aus mehreren Artikeln soll der Nutzer als ein Teil sehen. Die Artikel bleiben eigene Geräte
   mit dem Feld `gruppe` (`u…`), Name in `gruppen`. Legt Claude Geräte an, die zusammen ein Teil ergeben, gleich als Gruppe:
