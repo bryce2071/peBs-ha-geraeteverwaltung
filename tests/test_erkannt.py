@@ -69,7 +69,7 @@ def test_aehnliches_und_unsicheres_wird_gefragt():
     E.verarbeiten(sp, _mit(ohne_sn, {"name": "Beispielkabel", "sicherheit": "mittel"}), ZEIT)
     assert len(sp["geraete"]) == 1
     offen = {x["titel"]: x for x in E.offen(sp)[0]["eintraege"]}
-    frage = offen[SAUGER["name"]]
+    frage = offen["Ist das doppelt? " + SAUGER["name"]]
     assert "eventuell schon" in frage["hinweis"] and frage["aktionen"][0]["key"] == "gleich"
     assert frage["paperless_id"] == 41 and frage["felder"][0]["optionen"][0]["wert"] == gid
     assert [a["key"] for a in offen["Beispielkabel"]["aktionen"]] == ["neu", "anderes", "kein"]
@@ -138,3 +138,15 @@ def test_dienste(hass):
         assert (await _dienst(hass, "daten"))["geraete"] == []
 
     asyncio.run(los())
+
+
+def test_frage_zeigt_beide_geraete():
+    """Ab 2.11.0: neues und vorhandenes Gerät direkt unter der Frage, Abweichendes hervorgehoben."""
+    sp = _sp()
+    gid = L.geraet_setzen(sp, {"name": "Staubsauger Mustermarke XS 100", "modell": "XS 100", "haendler": "Laden"}, ZEIT)["id"]
+    sp["geraete"][gid]["dokumente"] = [L.dokument_sauber({"paperless_id": 7, "titel": "Alt"})]
+    E.verarbeiten(sp, _mit({**SAUGER, "seriennummer": ""}), ZEIT)
+    (e,) = E.offen(sp)[0]["eintraege"]
+    neu, alt = e["paar"]
+    assert e["titel"].startswith("Ist das doppelt?") and neu["paperless_id"] == 41 and alt["paperless_id"] == 7
+    assert ["Händler", "Laden", True] in alt["angaben"] and ["Modell", "XS 100", False] in neu["angaben"]

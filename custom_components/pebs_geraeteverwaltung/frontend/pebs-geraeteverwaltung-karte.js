@@ -13,7 +13,7 @@
  */
 (() => {
   const TAG = "pebs-geraeteverwaltung-karte";
-  const VERSION = "2.10.0";
+  const VERSION = "2.11.0";
   if (customElements.get(TAG)) return;
   const DOMAIN = "pebs_geraeteverwaltung";
   const HERKUNFT = "peBs Geräteverwaltung";
@@ -3495,6 +3495,7 @@
     _hilfeAllgemein() {
       return this._hilfe("allgemein", "Wichtig zu wissen", [
         "<b>Was hier steht:</b> jedes Gerät mit Hersteller, Modell, Serien- und Artikelnummer, Bereich, Gerätekategorie, Standort, Kaufdaten, Garantie, Handbuch, Netzwerkdaten und Dokumenten – gruppiert nach Bereich. Ein Tipp auf die Überschrift klappt den Bereich zu.",
+        "<b>Gibt es das Gerät schon? (neu in 2.11):</b> Nennt ein Dokument ein Gerät, das hier sicher schon steht (gleiche Seriennummer), hängt die Geräteverwaltung das Dokument nur an – es entsteht kein zweites. Ist es nicht sicher, fragt der peBs Assistent unter „Zu entscheiden“ „Ist das doppelt?“ und zeigt das neue und das vorhandene Gerät mit ihren Dokumenten direkt darunter; was abweicht, ist orange.",
         "<b>Angaben am Gerät (neu in 2.2):</b> Aufgeklappt steht jede Angabe in einem eigenen Kästchen – oben klein, was es ist, direkt darunter kräftig der Wert. Der farbige Strich links trennt die Angaben voneinander.",
         "<b>Neues Gerät:</b> mit <b>+</b> oben. Pflicht ist nur der Name. Was in kein Feld passt (Nennleistung, Netzeinstellung …), kommt unter „Weitere Angaben“.",
         "<b>Bereich und Gerätekategorie (neu in 2.4):</b> „Bereich“ (früher „Verwendungsbereich“) sagt, wofür das Gerät ist, die „Gerätekategorie“, was es ist – z. B. Steckdose, Kontaktsensor oder Poolartikel. Beim Bearbeiten öffnet ein Tipp auf die Kategorie eine Liste mit Suchfeld. Fehlt etwas, tippe den neuen Namen ein und wähle „… neu anlegen“ – nach dem Speichern steht er bei allen Geräten zur Auswahl, solange mindestens ein Gerät ihn hat. Bei neuen Geräten aus Vorschlägen und Dokumenten wird die Kategorie vorausgefüllt, wenn sie am Namen oder Modell zu erkennen ist. Die Suche oben findet auch Kategorien.",

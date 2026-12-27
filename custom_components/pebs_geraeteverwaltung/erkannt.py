@@ -271,6 +271,29 @@ def von_hand_uebernommen(sp: dict[str, Any], d: dict[str, Any]) -> None:
 
 # ---------------------------------------------------------------- Zu entscheiden (Karte des peBs Assistenten)
 
+def _paar(r: dict[str, Any], e: dict[str, Any]) -> list[dict[str, Any]]:
+    """Ab 2.11.0: das neue und das vorhandene Gerät direkt unter der Frage (Feld paar, peBs Assistent ab 1.91.0) –
+    abweichende Angaben hervorgehoben. Vom vorhandenen das erste Dokument, das nicht das neue ist."""
+    w = r["werte"]
+
+    def angaben(x: dict[str, Any], y: dict[str, Any]) -> list[list[Any]]:
+        aus = []
+        for f, n in (("hersteller", "Hersteller"), ("modell", "Modell"), ("seriennummer", "Seriennummer"),
+                     ("kaufdatum", "Kaufdatum"), ("haendler", "Händler"), ("standort", "Standort")):
+            if x.get(f):
+                wert = L.de_datum(x[f]) if f == "kaufdatum" else str(x[f])
+                aus.append([n, wert, bool(y.get(f)) and L.txt(x[f]).casefold() != L.txt(y[f]).casefold()])
+        return aus
+
+    alt: dict[str, Any] = {"titel": "Schon in der Geräteliste", "text": e["name"], "angaben": angaben(e, w)}
+    if dok := next((x for x in e["dokumente"] if x["paperless_id"] != r.get("pid")), None):
+        alt["paperless_id"] = dok["paperless_id"]
+    elif anderes := next((x for x in e["doks"] if x != r.get("dok")), None):
+        alt["dokument"] = anderes
+    return [{"titel": "Aus dem neuen Dokument", "text": w["name"], "angaben": angaben(w, e),
+             "paperless_id": r.get("pid"), "dokument": r.get("dok") or None}, alt]
+
+
 def offen(sp: dict[str, Any]) -> list[dict[str, Any]]:
     eintraege = []
     for key, r in sorted(sp["erkannt"].items(), key=lambda kv: str(kv[1].get("zeit") or ""), reverse=True):
@@ -284,22 +307,24 @@ def offen(sp: dict[str, Any]) -> list[dict[str, Any]]:
             teile = [e["hersteller"], e["modell"], f"SN {e['seriennummer']}" if e["seriennummer"] else "",
                      f"gekauft {L.de_datum(e['kaufdatum'])}" if e["kaufdatum"] else ""]
             hinweis = (f"Das gibt es eventuell schon: „{e['name']}“"
-                       f"{' (' + ', '.join(t for t in teile if t) + ')' if any(teile) else ''}. Ist es dasselbe Gerät?")
+                       f"{' (' + ', '.join(t for t in teile if t) + ')' if any(teile) else ''}. Ja hängt das Dokument an dieses Gerät.")
             aktionen.append({"key": "gleich", "name": "Ja, dasselbe", "icon": "mdi:link-variant", "haupt": True})
         else:
             hinweis = f"In der Geräteliste steht nichts Ähnliches. {r.get('grund') or ''}".strip()
-        aktionen.append({"key": "neu", "name": "Neues Gerät anlegen", "icon": "mdi:plus", "haupt": not k})
+        aktionen.append({"key": "neu", "name": "Nein, neues Gerät anlegen" if k else "Neues Gerät anlegen",
+                         "icon": "mdi:plus", "haupt": not k})
         aktionen.append({"key": "anderes", "name": "Ist ein anderes Gerät", "icon": "mdi:format-list-bulleted",
                          "formular": True})
         aktionen.append({"key": "kein", "name": "War kein Gerät", "icon": "mdi:close"})
         eintraege.append({
-            "id": key, "titel": w["name"], "datum": r.get("datum"), "unter": r.get("titel") or "", "hinweis": hinweis,
+            "id": key, "titel": f"Ist das doppelt? {w['name']}" if k else w["name"],
+            **({"paar": _paar(r, sp["geraete"][k[0][1]])} if k else {}), "datum": r.get("datum"), "unter": r.get("titel") or "", "hinweis": hinweis,
             "betrag": w.get("kaufpreis") if isinstance(w.get("kaufpreis"), (int, float)) else None,
             "paperless_id": r.get("pid"), "dokument": r.get("dok") or None, "aktionen": aktionen,
             "felder": [{"key": "geraet", "name": "Gerät", "typ": "auswahl", "pflicht": True,
                         "wert": k[0][1] if k else "", "optionen": wahl(sp, w)}],
             "tabelle_titel": "Aus dem Dokument gelesen",
-            "tabelle": [{"name": n, "wert": str(w[f])} for f, n in (
+            "tabelle": [] if k else [{"name": n, "wert": str(w[f])} for f, n in (
                 ("hersteller", "Hersteller"), ("modell", "Modell"), ("seriennummer", "Seriennummer"),
                 ("kaufdatum", "Kaufdatum"), ("haendler", "Händler")) if w.get(f)]})
     return [{"key": GRUPPE, "titel": "Geräte aus Dokumenten", "icon": "mdi:devices", "leer": "Keine offenen Geräte.",
