@@ -13,7 +13,7 @@
  */
 (() => {
   const TAG = "pebs-geraeteverwaltung-karte";
-  const VERSION = "2.12.0";
+  const VERSION = "2.12.1";
   if (customElements.get(TAG)) return;
   const DOMAIN = "pebs_geraeteverwaltung";
   const HERKUNFT = "peBs Geräteverwaltung";
@@ -3504,6 +3504,7 @@
 
     _hilfeAllgemein() {
       return this._hilfe("allgemein", "Wichtig zu wissen", [
+        "<b>Claude antworten:</b> Hast du Claude über „Claude fragen“ zu einem Eintrag gefragt, steht unter der letzten Antwort <b>Antworten</b>. Das Feld öffnet sich genau dort; deine Antwort geht als weitere Frage zum selben Eintrag, und Claude sieht dazu seine Antwort davor.",
         "<b>Zuletzt aktualisiert (neu in 2.12):</b> Beim ⟳ steht immer mit Datum und Uhrzeit, wann die Daten zuletzt geholt wurden. Drückst du darauf, dreht es sich, bis es fertig ist – danach steht dort die neue Zeit.",
         "<b>Was hier steht:</b> jedes Gerät mit Hersteller, Modell, Serien- und Artikelnummer, Bereich, Gerätekategorie, Standort, Kaufdaten, Garantie, Handbuch, Netzwerkdaten und Dokumenten – gruppiert nach Bereich. Ein Tipp auf die Überschrift klappt den Bereich zu.",
         "<b>Gibt es das Gerät schon? (neu in 2.11):</b> Nennt ein Dokument ein Gerät, das hier sicher schon steht (gleiche Seriennummer), hängt die Geräteverwaltung das Dokument nur an – es entsteht kein zweites. Ist es nicht sicher, fragt der peBs Assistent unter „Zu entscheiden“ „Ist das doppelt?“ und zeigt das neue und das vorhandene Gerät mit ihren Dokumenten direkt darunter; was abweicht, ist orange.",
