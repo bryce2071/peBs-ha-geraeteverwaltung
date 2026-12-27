@@ -52,6 +52,16 @@
   mit dem Feld `gruppe` (`u…`), Name in `gruppen`. Legt Claude Geräte an, die zusammen ein Teil ergeben, gleich als Gruppe:
   Dienst `geraet` mit `gruppe: "<Name>"` oder danach `gruppe` (`speichern` mit `name` und `ids`). Unabhängige Geräte aus
   einer Bestellung bleiben einzeln. Von Hand Getrenntes (`gruppen_nicht`) nicht wieder zusammenfügen.
+  - Logik: `gruppe_dienst` (`speichern` = Name und alle Teile, `dazu`, `heraus`, `aufloesen`, `nicht` = Vorschlag
+    ausblenden); die Geräte selbst ändern sich dabei nie. Bleibt nur ein Teil übrig, löst `_gruppen_pruefen` die Gruppe auf.
+  - Neuer Artikel mit derselben Bestellnummer kommt von selbst in die Gruppe (`_gleiche_bestellung`). Bestellungen mit
+    mehreren einzelnen Artikeln stehen als Hinweis über der Liste (`gruppen_vorschlagen`, Karte `_zusammenHtml`).
+  - Eine Gruppe zählt in den Zählern als ein Gerät (`anzahl` in `auswerten`). An die Garantieablaufliste gehen die Artikel einzeln.
+  - Karte: `_paketHtml` (Gruppe in der Liste), `_gruppeFormHtml` (anlegen und bearbeiten), Aktionen `_a_gr…`.
+- Anzahl, Einzelpreis, Gesamtpreis sind im Formular eigene Felder und rechnen gegenseitig mit (`_preisRechnen`).
+- „Gehört zu …“ bei den Vorschlägen (ab 2.1.0): Suchfeld mit Trefferliste statt `<select>`, weil die Liste zu lang wurde
+  (`_zuKnopfHtml`, `_zuListeHtml`, `_zuTreffer`). Lange Auswahllisten immer mit Suche; beim Tippen nur die Treffer neu
+  zeichnen, nicht das Feld.
 
 ## Weitere zeigen: Ansicht bleibt stehen (ab 2.9.2)
 
