@@ -26,3 +26,14 @@ Home-Assistant-Integration mit Karte: alle Geräte im Haus an einer Stelle.
 3. Karte `custom:pebs-geraeteverwaltung-karte` auf ein Dashboard legen (sie wird automatisch geladen).
 
 Zugangsdaten braucht die Integration keine; Passwörter gehören nicht in die Liste.
+
+## Lizenz
+
+MIT – siehe [LICENSE](LICENSE).
+
+## Haftungsausschluss
+
+Privates Hobbyprojekt – kostenlos und ohne Gewähr. Die Nutzung erfolgt auf eigene Gefahr; prüfe Ergebnisse und
+Einstellungen selbst, bevor du dich darauf verlässt.
+
+*Private hobby project, provided free of charge and without any warranty – use at your own risk.*
