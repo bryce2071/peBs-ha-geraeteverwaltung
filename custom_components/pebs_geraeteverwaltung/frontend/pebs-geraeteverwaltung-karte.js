@@ -13,7 +13,7 @@
  */
 (() => {
   const TAG = "pebs-geraeteverwaltung-karte";
-  const VERSION = "2.13.1";
+  const VERSION = "2.13.2";
   if (customElements.get(TAG)) return;
   const DOMAIN = "pebs_geraeteverwaltung";
   const HERKUNFT = "peBs Geräteverwaltung";
@@ -3616,6 +3616,7 @@
         "<b>Angaben fehlen:</b> Die Kachel oben zeigt Geräte ohne Seriennummer, Kaufdatum, Rechnung, Garantie oder Handbuch. Ein Tipp filtert die Liste, ein Tipp auf „Geräte“ zeigt wieder alle.",
         "<b>Ausmustern:</b> für verkaufte, verschenkte oder entsorgte Geräte – sie zählen nicht mehr mit, bleiben aber nachschlagbar.",
         "<b>Keine Passwörter:</b> Zugangsdaten gehören in deinen Passwortmanager, nicht hierher.",
+        "<b>✕ zum Leeren:</b> Steht in einem Such- oder Eingabefeld etwas, zeigt es rechts ein ✕ – in Suchfeldern immer, in den anderen Feldern, während du darin schreibst (am Rechner auch beim Darüberfahren). Ein Tipp darauf leert das Feld; ein Suchfeld leert sich, ohne dass die Tastatur aufgeht. Strg+Z holt den Text gleich danach zurück. Datum und Uhrzeit haben kein ✕.",
       ]);
     }
 
