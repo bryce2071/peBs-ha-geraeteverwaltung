@@ -94,7 +94,7 @@
   Felder); gleiches Modell, gleiche Artikelnummer oder ähnlicher Name → fragen; `sicherheit` hoch und nichts Ähnliches →
   anlegen; sonst fragen. „nein“ und von Hand Gelöschtes gelten auch nach dem neuen Auswerten.
 - `assistent_offen`/`assistent_entscheiden`: die Fragen unter „Zu entscheiden“ im Assistenten. `verbund_korrektur`:
-  Vertrag in `docs/verbund.md` im Repo peBs-Assistent, Punkt 9.
+  Vertrag in `docs/verbund.md` im Repo peBs-ha-assistent, Punkt 9.
 - Hat ein automatisch angelegtes Gerät noch andere Dokumente oder ein Home-Assistant-Gerät, löst „War kein Gerät“ nur das
   Dokument – das Gerät bleibt.
 
@@ -107,11 +107,11 @@
     (nebeneinander, am Handy untereinander). Nur dann eine Aufgabe.
   - Anderes Datum, anderer Betrag, andere Nummer oder eine andere Person im Haushalt: kein Doppel, keine Frage.
 - Dokumente (Paperless, Synology Drive) prüft und löscht nur peBs Assistent; hier geht es um die eigenen Einträge.
-  Vorbild: Repo peBs-Assistent, `dubletten_logik.py`, `dubletten.py`, in der Karte `_dublettenHtml` und
+  Vorbild: Repo peBs-ha-assistent, `dubletten_logik.py`, `dubletten.py`, in der Karte `_dublettenHtml` und
   `_dubletteFrageHtml` (dort in der CLAUDE.md: „Dubletten ab“).
 - Umgesetzt für Geräte aus Dokumenten (`erkannt._einordnen`: gleiche Seriennummer → Dokument anhängen, kein zweites
   Gerät; ähnlich → fragen); ab 2.11.0 beide direkt unter der Frage (`erkannt._paar`, Feld `paar`, Vertrag in
-  `docs/verbund.md` im Repo peBs-Assistent, „Dubletten“). Schon doppelt in der Liste stehende Geräte werden nicht gesucht.
+  `docs/verbund.md` im Repo peBs-ha-assistent, „Dubletten“). Schon doppelt in der Liste stehende Geräte werden nicht gesucht.
 
 ## Aktualisieren-Knopf und „Zuletzt aktualisiert“ (feste Regel für alle peBs-Karten, 27.12.2026)
 
