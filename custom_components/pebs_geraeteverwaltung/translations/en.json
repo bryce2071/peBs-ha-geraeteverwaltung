@@ -161,7 +161,7 @@
     },
     "mehrere": {
       "name": "Change several devices",
-      "description": "Set area, device category or status for several devices at once. Only given fields change.",
+      "description": "Set area, device category, location, person, status or group for several devices at once, take them out of their groups or delete them. Only given fields change.",
       "fields": {
         "ids": {
           "name": "Devices",
@@ -182,6 +182,22 @@
         "titel_auto": {
           "name": "Automatic title",
           "description": "Build the title from category, manufacturer and model; the stored name is kept."
+        },
+        "standort": {
+          "name": "Location",
+          "description": "New location."
+        },
+        "person": {
+          "name": "For",
+          "description": "Who the devices are for."
+        },
+        "gruppe": {
+          "name": "Group",
+          "description": "ID or name of the group for all of them; a new name creates it (at least two devices)."
+        },
+        "aktion": {
+          "name": "Action",
+          "description": "heraus takes the devices out of their groups, loeschen deletes them. Without it the fields are set."
         }
       }
     },

@@ -13,7 +13,7 @@
  */
 (() => {
   const TAG = "pebs-geraeteverwaltung-karte";
-  const VERSION = "2.14.0";
+  const VERSION = "2.15.0";
   if (customElements.get(TAG)) return;
   const DOMAIN = "pebs_geraeteverwaltung";
   const HERKUNFT = "peBs Geräteverwaltung";
@@ -3280,15 +3280,24 @@
       const n = m.ids.size;
       const verdeckt = [...m.ids].filter((id) => !da.has(id)).length;
       const zustaende = { "": "nicht ändern", ...this._d.zustaende, ausgemustert: "nicht mehr in Verwendung (ausgemustert)" };
+      const gewaehlt = [...m.ids].map((id) => this._geraet(id)).filter(Boolean);
+      const inGruppe = gewaehlt.filter((x) => this._gruppe(x.gruppe)).length;
+      const liste = (l, id) => `<datalist id="${id}">${(l || []).map((v) => `<option value="${esc(v)}">`).join("")}</datalist>`;
       return `<div data-anker="mehr"></div><div class="mehr-leiste"><b>${n} ausgewählt${verdeckt ? ` <span class="klein">(${verdeckt} davon gerade nicht in der Liste)</span>` : ""}</b>
           ${sichtbar.length ? this._wahlKnopf(sichtbar).replace(/>(Alle|Keine)</, (_t, w) => `>${w === "Alle" ? "Alle in der Liste" : "Keins in der Liste"}<`) : ""}
           ${n ? `<button class="k mini" data-aktion="wahlLeeren">Auswahl leeren</button><button class="k mini haupt" data-aktion="mehrHin"><ha-icon icon="mdi:pencil-outline"></ha-icon>Ändern</button>` : ""}<button class="k mini" data-aktion="mehr"><ha-icon icon="mdi:close"></ha-icon>Fertig</button></div>
         <div class="form"><h4><ha-icon icon="mdi:checkbox-multiple-marked-outline"></ha-icon>Für alle ausgewählten Geräte setzen</h4>
           <div class="feld"><label><span>Bereich</span><input data-m="bereich" data-fokus="m:bereich" maxlength="60" value="${esc(m.werte.bereich)}" placeholder="nicht ändern" list="pebs-gv-m-bereiche"></label>${this._katHtml()}
           <label><span>Zustand</span><select data-m="zustand">${Object.entries(zustaende).map(([k, t]) => `<option value="${k}"${m.werte.zustand === k ? " selected" : ""}>${esc(t)}</option>`).join("")}</select></label>
-          <label><span>Überschrift</span><select data-m="titel_auto">${[["", "nicht ändern"], ["ja", "automatisch (Kategorie Hersteller Modell)"], ["nein", "eigener Name"]].map(([k, t]) => `<option value="${k}"${m.werte.titel_auto === k ? " selected" : ""}>${t}</option>`).join("")}</select></label></div>
-          <datalist id="pebs-gv-m-bereiche">${(this._d.bereiche || []).map((b) => `<option value="${esc(b)}">`).join("")}</datalist>
-          <div class="knoepfe"><button class="k haupt" data-aktion="mehrSpeichern" ${n ? "" : "disabled"}><ha-icon icon="mdi:content-save-outline"></ha-icon>${n ? `Auf ${n} ${n === 1 ? "Gerät" : "Geräte"} anwenden` : "Erst Geräte antippen"}</button></div></div>`;
+          <label><span>Überschrift</span><select data-m="titel_auto">${[["", "nicht ändern"], ["ja", "automatisch (Kategorie Hersteller Modell)"], ["nein", "eigener Name"]].map(([k, t]) => `<option value="${k}"${m.werte.titel_auto === k ? " selected" : ""}>${t}</option>`).join("")}</select></label>
+          <label><span>Standort</span><input data-m="standort" data-fokus="m:standort" maxlength="80" value="${esc(m.werte.standort)}" placeholder="nicht ändern" list="pebs-gv-m-standorte"></label>
+          <label><span>Für</span><input data-m="person" data-fokus="m:person" maxlength="60" value="${esc(m.werte.person)}" placeholder="nicht ändern" list="pebs-gv-m-personen"></label>
+          <label><span>Gruppe (vorhandene wählen oder neuen Namen tippen)</span><input data-m="gruppe" data-fokus="m:gruppe" maxlength="160" value="${esc(m.werte.gruppe)}" placeholder="nicht ändern" list="pebs-gv-m-gruppen"></label></div>
+          ${liste(this._d.bereiche, "pebs-gv-m-bereiche")}${liste(this._d.standorte, "pebs-gv-m-standorte")}${liste(this._d.personen, "pebs-gv-m-personen")}${liste((this._d.gruppen || []).map((g) => g.name), "pebs-gv-m-gruppen")}
+          <div class="knoepfe"><button class="k haupt" data-aktion="mehrSpeichern" ${n ? "" : "disabled"}><ha-icon icon="mdi:content-save-outline"></ha-icon>${n ? `Auf ${n} ${n === 1 ? "Gerät" : "Geräte"} anwenden` : "Erst Geräte antippen"}</button>
+            ${inGruppe ? `<button class="k" data-aktion="mehrAktion|heraus" title="Die Geräte bleiben und stehen wieder einzeln in der Liste"><ha-icon icon="mdi:link-variant-off"></ha-icon>${inGruppe} aus Gruppe nehmen</button>` : ""}
+            ${n ? `<button class="k rot" data-aktion="frage|mehrLoeschen"><ha-icon icon="mdi:delete-outline"></ha-icon>${n} löschen …</button>` : ""}</div>
+          ${n && this._frage === "mehrLoeschen" ? `<div class="frage"><b>${n} ${n === 1 ? "Gerät" : "Geräte"} löschen?</b><div class="klein">Alle Angaben dieser Geräte sind danach weg, auch in der Garantieliste. Dokumente bleiben in Paperless. Für Geräte, die du nicht mehr hast, gibt es den Zustand „nicht mehr in Verwendung“.</div><ol class="klein" style="margin:6px 0;padding-left:22px">${gewaehlt.map((x) => `<li>${esc(anzahlVor(x))}${esc(x.anzeige)}${x.teil_text ? ` (${esc(x.teil_text)})` : ""}${x.bereich ? ` · ${esc(x.bereich)}` : ""}${this._gruppe(x.gruppe) ? ` · Gruppe „${esc(this._gruppe(x.gruppe).name)}“` : ""}${ok(x.kaufpreis) ? ` · ${esc(eur(x.kaufpreis))}` : ""}</li>`).join("")}</ol><div class="knoepfe"><button class="k rot-voll" data-aktion="mehrAktion|loeschen">${n} ${n === 1 ? "Gerät" : "Geräte"} löschen</button><button class="k" data-aktion="frage|">Abbrechen</button></div></div>` : ""}</div>`;
     }
 
     // ------------------------------------------------------------------ Gruppen: mehrere Geräte als ein Teil
@@ -3607,6 +3616,7 @@
         "<b>Liste durcharbeiten (neu in 2.7):</b> Nach dem Speichern klappt das Gerät zu und bekommt die Marke „✓ gespeichert“. Die Liste bleibt stehen, das nächste Gerät steht gleich darunter – auch wenn das gespeicherte durch einen neuen Bereich an eine andere Stelle gewandert ist. Nur ein neu angelegtes Gerät wird noch angesprungen.",
         "<b>Überschrift automatisch (neu in 2.9):</b> Mit dem Haken „Überschrift automatisch aktualisieren“ unter dem Namen heißt das Gerät immer nach Gerätekategorie, Hersteller und Modell, z. B. „Steckdose Meross mss210p“ – auch wenn du diese Angaben später änderst. Die Anzahl steht davor („4 × …“). Bei neuen Geräten von Hand ist der Haken an; tippst du selbst einen Namen, geht er aus, leerst du das Feld, geht er wieder an. Bei Geräten, die es schon gab oder die aus Vorschlägen und Dokumenten kommen, ist er aus. Für viele auf einmal: „Mehrere ändern“ › „Überschrift“. Dein eigener Name bleibt immer gespeichert: Haken weg, und er steht wieder da.",
         "<b>Packungen mit mehreren Stück (neu in 2.6):</b> „Anzahl“ ist die Zahl der gekauften Packungen – wie auf Bestellung und Rechnung. „Stück je Packung“ sagt, wie viele darin sind. Bei 2 × 3er-Pack steht in der Liste „6 × …“ und klein darunter „2 × 3er-Pack“; unter „Kauf“ kommt der Stückpreis dazu, der Gesamtpreis bleibt gleich. Angaben wie „3er-Pack“, „3er Set“, „3 Stück“ oder „Pack of 3“ im Namen werden bei neuen Geräten erkannt, bei den vorhandenen einmalig beim Update. Was du selbst einträgst, geht vor. Der Originaltitel bleibt gespeichert und steht aufgeklappt unter „Gerät“.",
+        "<b>Mehrfachauswahl: Gruppe, Standort, Für, Löschen (neu in 2.15):</b> Unter „Mehrere ändern“ gibt es zusätzlich die Felder <b>Standort</b>, <b>Für</b> und <b>Gruppe</b>. Bei „Gruppe“ wählst du eine vorhandene aus der Liste – dann kommen alle ausgewählten Geräte dazu – oder tippst einen neuen Namen: Dann wird aus der Auswahl eine neue Gruppe (mindestens zwei Geräte). Neben „Anwenden“ stehen <b>aus Gruppe nehmen</b> (die Geräte bleiben und stehen wieder einzeln) und <b>löschen …</b>. Vor dem Löschen zeigt eine Rückfrage <b>alle</b> betroffenen Geräte mit Bereich, Gruppe und Preis; erst „Geräte löschen“ darunter löscht. Gelöschtes ist auch aus der Garantieliste weg, Dokumente bleiben in Paperless.",
         "<b>Mehrere Geräte auf einmal ändern (neu in 2.5):</b> „Mehrere ändern“ neben den Reitern zeigt Kästchen vor den Geräten. Antippen wählt aus, „Alle“ an der Überschrift nimmt den ganzen Bereich, „Alle in der Liste“ alles, was gerade zu sehen ist – am schnellsten zuerst suchen, dann alle auswählen. Oben Bereich, Gerätekategorie und/oder Zustand wählen und „Anwenden“; was auf „nicht ändern“ steht, bleibt. „Nicht mehr in Verwendung“ verschiebt nach „Ausgemustert“; dort ausgewählt und auf „in Betrieb“ gesetzt, kommen die Geräte zurück. „Fertig“ beendet die Auswahl.",
         "<b>Aus einem Dokument:</b> Im peBs Assistenten steht unter jedem ausgewerteten Dokument „Als Gerät übernehmen“. Seriennummer, Modell, Kaufpreis usw. kommen aus den Eckdaten, das Dokument hängt gleich am Gerät. Gibt es das Gerät schon (gleiche Seriennummer), werden nur leere Felder ergänzt.",
         "<b>Kauf und Garantie (neu in 2.0):</b> Kaufdatum, Kaufpreis, Lieferant, Garantiedauer, Garantieende und Garantiefall trägst du hier am Gerät ein. Die <b>Garantieliste entsteht daraus von selbst</b> – jedes Gerät mit Kaufdatum oder Garantieangabe steht dort. Das Garantieende wird aus Kaufdatum (oder Garantiestart) und Dauer berechnet; steht auf der Garantiekarte ein festes Datum, trag es direkt ein.",
@@ -3872,7 +3882,7 @@
     }
 
     // ---- Mehrfachauswahl
-    _mehrNeu(ids = []) { return { ids: new Set(ids), werte: { bereich: "", kategorie: "", zustand: "", titel_auto: "" }, kat: null }; }
+    _mehrNeu(ids = []) { return { ids: new Set(ids), werte: { bereich: "", kategorie: "", standort: "", person: "", zustand: "", titel_auto: "", gruppe: "" }, kat: null }; }
 
     _a_mehr() {
       this._mehr = this._mehr ? null : this._mehrNeu();
@@ -3899,6 +3909,12 @@
       const daten = { ids: [...m.ids] };
       for (const [k, w] of Object.entries(m.werte)) if (w.trim()) daten[k] = w.trim();
       return this._speichern(knopf, "mehrere", daten, () => { this._mehr = this._mehrNeu(); }); // gleich bereit für die nächsten
+    }
+
+    async _a_mehrAktion(aktion, _x, knopf) { // heraus = aus ihren Gruppen nehmen, loeschen (nach der Rückfrage mit der ganzen Liste)
+      const m = this._mehr;
+      if (!m?.ids.size) return null;
+      return this._speichern(knopf, "mehrere", { ids: [...m.ids], aktion }, () => { this._frage = null; this._mehr = this._mehrNeu(); });
     }
 
     // ---- Gruppen

@@ -328,3 +328,24 @@ def test_aufteilen_in_vorhandener_gruppe_und_ohne_preis():
     L.geraet_aktion(sp, a, "archivieren", ZEIT)
     L.geraet_setzen(sp, {"id": a, "menge": 2}, ZEIT)
     assert not L.geraet_aktion(sp, a, "aufteilen", ZEIT)["ok"]
+
+
+def test_mehrere_gruppe_standort_herausnehmen_loeschen():
+    sp = L.speicher_sauber({})
+    a, b, c, d = (L.geraet_setzen(sp, {"name": n}, ZEIT)["id"] for n in "ABCD")
+    g = sp["geraete"]
+    assert not L.mehrere_setzen(sp, {"ids": [a], "gruppe": "Musterbecken", "standort": "Keller"}, ZEIT)["ok"]
+    assert g[a]["standort"] == "" and not sp["gruppen"]  # neue Gruppe braucht zwei – nichts geändert
+    r = L.mehrere_setzen(sp, {"ids": [a, b], "gruppe": "Musterbecken", "standort": "Keller", "person": "Cora"}, ZEIT)
+    assert r["ok"] and g[a]["gruppe"] == g[b]["gruppe"] == r["gruppe"] and sp["gruppen"][r["gruppe"]]["name"] == "Musterbecken"
+    assert (g[b]["standort"], g[b]["person"], g[c]["standort"]) == ("Keller", "Cora", "")
+    r2 = L.mehrere_setzen(sp, {"ids": [c], "gruppe": "musterbecken"}, ZEIT)  # vorhandene Gruppe: auch ein einzelnes Gerät
+    assert r2["ok"] and g[c]["gruppe"] == r["gruppe"] and len(sp["gruppen"]) == 1 and "1 ist jetzt" in r2["text"]
+    assert not L.mehrere_setzen(sp, {"ids": [d], "aktion": "heraus"}, ZEIT)["ok"]
+    assert not L.mehrere_setzen(sp, {"ids": [d], "aktion": "weg"}, ZEIT)["ok"]
+    h = L.mehrere_setzen(sp, {"ids": [c, d], "aktion": "heraus"}, ZEIT)
+    assert h["ok"] and h["anzahl"] == 1 and g[c]["gruppe"] == "" and g[a]["gruppe"]
+    assert not L.mehrere_setzen(sp, {"ids": [a, "vweg"], "aktion": "loeschen"}, ZEIT)["ok"] and len(g) == 4
+    w = L.mehrere_setzen(sp, {"ids": [a, d], "aktion": "loeschen"}, ZEIT)
+    assert w["ok"] and w["anzahl"] == 2 and set(g) == {b, c} and not sp["gruppen"] and g[b]["gruppe"] == ""
+    assert L.speicher_sauber(sp) == sp

@@ -140,6 +140,21 @@ mehrere:
           - defekt
           - reparatur
           - ausgemustert
+    standort:
+      selector:
+        text:
+    person:
+      selector:
+        text:
+    gruppe:
+      selector:
+        text:
+    aktion:
+      selector:
+        select:
+          options:
+          - heraus
+          - loeschen
 gruppe:
   fields:
     aktion:

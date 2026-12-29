@@ -555,20 +555,44 @@ def geraet_setzen(sp: dict[str, Any], d: dict[str, Any], zeit: str, quelle: str 
 
 
 def mehrere_setzen(sp: dict[str, Any], d: dict[str, Any], zeit: str) -> dict[str, Any]:
-    """Bereich, Gerätekategorie und Zustand für mehrere Geräte auf einmal. Nur übergebene Felder ändern sich; Zustand
-    „ausgemustert“ nimmt die Geräte aus der Liste, jeder andere holt sie zurück. Bei einem Fehler ändert sich nichts."""
+    """Bereich, Gerätekategorie, Standort, Person und Zustand für mehrere Geräte auf einmal. Nur übergebene Felder ändern
+    sich; Zustand „ausgemustert“ nimmt die Geräte aus der Liste, jeder andere holt sie zurück. ``gruppe`` (Kennung oder
+    Name) nimmt alle in diese Gruppe – ein neuer Name legt sie an. ``aktion``: ``heraus`` nimmt sie aus ihren Gruppen,
+    ``loeschen`` löscht sie. Bei einem Fehler ändert sich nichts."""
     ids = list(dict.fromkeys(txt(i, 20) for i in d["ids"])) if isinstance(d.get("ids"), list) else []
     if not ids:
         return {"ok": False, "fehler": "Kein Gerät ausgewählt."}
     if any(i not in sp["geraete"] for i in ids):
         return {"ok": False, "fehler": "Ein ausgewähltes Gerät gibt es nicht mehr – nichts geändert."}
-    werte = {k: d[k] for k in ("bereich", "kategorie", "titel_auto") if k in d}
-    zustand = txt(d.get("zustand"), 20)
-    if not werte and not zustand:
-        return {"ok": False, "fehler": "Bitte Bereich, Gerätekategorie, Zustand oder Überschrift wählen."}
+    geraete = "Gerät" if len(ids) == 1 else "Geräte"
+    aktion = txt(d.get("aktion"), 20)
+    if aktion == "loeschen":
+        for i in ids:
+            geraet_aktion(sp, i, "loeschen", zeit)
+        return {"ok": True, "anzahl": len(ids), "text": f"{len(ids)} {geraete} gelöscht."}
+    if aktion == "heraus":
+        drin = [i for i in ids if sp["geraete"][i]["gruppe"]]
+        if not drin:
+            return {"ok": False, "fehler": "Keins der ausgewählten Geräte steht in einer Gruppe."}
+        r = gruppe_dienst(sp, {"aktion": "heraus", "ids": drin}, zeit)
+        return {"ok": True, "anzahl": len(drin), "text": f"{len(drin)} aus der Gruppe genommen."
+                + r["text"].removeprefix("Herausgenommen.")}
+    if aktion:
+        return {"ok": False, "fehler": f"Unbekannte Aktion „{aktion}“."}
+    werte = {k: d[k] for k in ("bereich", "kategorie", "standort", "person", "titel_auto") if k in d}
+    zustand, gruppe = txt(d.get("zustand"), 20), txt(d.get("gruppe"))
+    if not werte and not zustand and not gruppe:
+        return {"ok": False, "fehler": "Bitte Bereich, Gerätekategorie, Standort, Person, Zustand, Überschrift oder Gruppe wählen."}
     if zustand and zustand != "ausgemustert" and zustand not in ZUSTAENDE:
         return {"ok": False, "fehler": f"Unbekannter Zustand „{zustand}“."}
+    gid = gruppe if gruppe in sp["gruppen"] else next(
+        (g["id"] for g in sp["gruppen"].values() if g["name"].casefold() == gruppe.casefold()), "")
+    if gruppe and not gid and len(ids) < 2:
+        return {"ok": False, "fehler": "Eine neue Gruppe braucht mindestens zwei Geräte – nichts geändert."}
+    if gruppe and not gid and len(sp["gruppen"]) >= MAX_GRUPPEN:
+        return {"ok": False, "fehler": "Zu viele Gruppen."}
     n = 0
+    vorher = {i: sp["geraete"][i]["gruppe"] for i in ids}
     for i in ids:
         alt = sp["geraete"][i]
         e = dict(alt)
@@ -582,7 +606,13 @@ def mehrere_setzen(sp: dict[str, Any], d: dict[str, Any], zeit: str) -> dict[str
             e["geaendert"] = zeit
             sp["geraete"][i] = e
             n += 1
-    return {"ok": True, "anzahl": n, "text": f"{n} {'Gerät' if n == 1 else 'Geräte'} geändert."}
+    text = f"{n} {'Gerät' if n == 1 else 'Geräte'} geändert."
+    if gruppe:
+        r = gruppe_dienst(sp, {"aktion": "dazu", "id": gid, "ids": ids} if gid else {"name": gruppe, "ids": ids}, zeit)
+        gid = r.get("id") or gid
+        neu = sum(1 for i in ids if vorher[i] != sp["geraete"][i]["gruppe"])
+        text += f" {neu} {'ist' if neu == 1 else 'sind'} jetzt in der Gruppe „{sp['gruppen'][gid]['name']}“."
+    return {"ok": True, "anzahl": n, "text": text, **({"gruppe": gid} if gruppe else {})}
 
 
 def geraet_aktion(sp: dict[str, Any], gid: str, aktion: str, zeit: str) -> dict[str, Any]:

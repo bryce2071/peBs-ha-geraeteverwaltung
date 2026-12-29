@@ -161,7 +161,7 @@
     },
     "mehrere": {
       "name": "Mehrere Geräte ändern",
-      "description": "Bereich, Gerätekategorie oder Zustand für mehrere Geräte auf einmal setzen. Nur angegebene Felder ändern sich.",
+      "description": "Bereich, Gerätekategorie, Standort, Person, Zustand oder Gruppe für mehrere Geräte auf einmal setzen, sie aus ihren Gruppen nehmen oder löschen. Nur angegebene Felder ändern sich.",
       "fields": {
         "ids": {
           "name": "Geräte",
@@ -182,6 +182,22 @@
         "titel_auto": {
           "name": "Überschrift automatisch",
           "description": "Überschrift aus Gerätekategorie, Hersteller und Modell bilden; der gespeicherte Name bleibt erhalten."
+        },
+        "standort": {
+          "name": "Standort",
+          "description": "Neuer Standort."
+        },
+        "person": {
+          "name": "Für",
+          "description": "Für wen die Geräte sind."
+        },
+        "gruppe": {
+          "name": "Gruppe",
+          "description": "Kennung oder Name der Gruppe, in die alle kommen; ein neuer Name legt sie an (mindestens zwei Geräte)."
+        },
+        "aktion": {
+          "name": "Aktion",
+          "description": "heraus nimmt die Geräte aus ihren Gruppen, loeschen löscht sie. Ohne Angabe werden die Felder gesetzt."
         }
       }
     },

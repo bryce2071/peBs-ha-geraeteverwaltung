@@ -11,7 +11,8 @@ Home-Assistant-Integration mit Karte: alle Geräte im Haus an einer Stelle.
   verteilt, Angaben und Dokumente kopiert) – und mit „Wieder zusammenfassen“ zurück. Dienst `geraet`, `aktion: aufteilen`.
 - **Auf- und Zuklappen:** alle Bereiche, alle Geräte eines Bereichs, alle Artikel einer Gruppe. Nach dem Speichern bleibt die
   Liste stehen, das nächste Gerät folgt.
-- **Mehrfachauswahl:** Bereich, Gerätekategorie, Zustand und automatische Überschrift für viele Geräte auf einmal setzen (Karte oder Dienst `mehrere`).
+- **Mehrfachauswahl:** Bereich, Gerätekategorie, Standort, Person, Zustand und automatische Überschrift für viele Geräte auf
+  einmal setzen, sie zu einer Gruppe machen oder einer hinzufügen, aus Gruppen nehmen oder löschen (Karte oder Dienst `mehrere`).
 - **Gruppen:** Käufe aus mehreren Artikeln stehen als ein Teil in der Liste – zusammenfügen, ändern und trennen in der
   Karte oder mit dem Dienst `gruppe`.
 - **Vorschläge** aus Home Assistant, mit Suchfeld beim Verknüpfen („Gehört zu …“). Nichts wird ohne Zustimmung eingetragen.

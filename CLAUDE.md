@@ -61,6 +61,14 @@
 - Mehrfachauswahl (ab 2.5.0): `_mehr` in der Karte, Dienst `mehrere` (`bereich`, `kategorie`, `zustand`, ab 2.9.0 `titel_auto`;
   nur Übergebenes ändert sich, bei einem Fehler nichts). „Nicht mehr in Verwendung“ ist kein Zustand, sondern
   `archiviert` (Ausgemustert).
+  - Ab 2.15.0 (Wunsch vom 30.12.2026: mit der Auswahl auch löschen, zur Gruppe hinzufügen „oder was auch immer“): Dienst
+    `mehrere` nimmt auch `standort`, `person` und `gruppe` (Kennung oder Name: vorhandene Gruppe → alle kommen dazu, neuer
+    Name → neue Gruppe aus mindestens zwei Geräten) sowie `aktion: heraus` (aus ihren Gruppen nehmen) und
+    `aktion: loeschen`. Alles wird vor der ersten Änderung geprüft – bei einem Fehler ändert sich nichts.
+  - Karte: Felder Standort, Für, Gruppe (mit Auswahlliste) in `_mehrHtml`; Knöpfe „aus Gruppe nehmen“ und „löschen …“
+    (`_a_mehrAktion`). Die Rückfrage vor dem Löschen (`_frage === "mehrLoeschen"`) zeigt immer alle betroffenen Geräte,
+    nie gekürzt (Regel des Nutzers: Er bestätigt nur, was er vollständig sieht). Leeren eines Felds für mehrere geht
+    nicht – leer heißt „nicht ändern“.
 - Gruppen (ab 2.3.0): Käufe aus mehreren Artikeln soll der Nutzer als ein Teil sehen. Die Artikel bleiben eigene Geräte
   mit dem Feld `gruppe` (`u…`), Name in `gruppen`. Legt Claude Geräte an, die zusammen ein Teil ergeben, gleich als Gruppe:
   Dienst `geraet` mit `gruppe: "<Name>"` oder danach `gruppe` (`speichern` mit `name` und `ids`). Unabhängige Geräte aus
