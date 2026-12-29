@@ -349,3 +349,15 @@ def test_mehrere_gruppe_standort_herausnehmen_loeschen():
     w = L.mehrere_setzen(sp, {"ids": [a, d], "aktion": "loeschen"}, ZEIT)
     assert w["ok"] and w["anzahl"] == 2 and set(g) == {b, c} and not sp["gruppen"] and g[b]["gruppe"] == ""
     assert L.speicher_sauber(sp) == sp
+
+
+def test_auswahllisten_von_a_bis_z():
+    sp = L.speicher_sauber({})
+    for name, bereich, ort in (("A", "Überdachung", "Öltank"), ("B", "aquarium 2", "Keller"), ("C", "Zelt", "abstellraum")):
+        L.geraet_setzen(sp, {"name": name, "bereich": bereich, "standort": ort, "kategorie": "Ölofen"}, ZEIT)
+    erg = L.auswerten(sp, [], {}, HEUTE)
+    for liste in (erg["bereiche"], erg["kategorien"], erg["standorte"]):
+        assert liste == sorted(liste, key=L.az)
+    assert erg["standorte"] == ["abstellraum", "Keller", "Öltank"]
+    b = erg["bereiche"]
+    assert b.index("Aquarium") < b.index("aquarium 2") < b.index("E-Auto & Wallbox") and b.index("Überdachung") < b.index("Werkzeug & Garten") < b.index("Zelt")

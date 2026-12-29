@@ -13,7 +13,7 @@
  */
 (() => {
   const TAG = "pebs-geraeteverwaltung-karte";
-  const VERSION = "2.15.0";
+  const VERSION = "2.16.0";
   if (customElements.get(TAG)) return;
   const DOMAIN = "pebs_geraeteverwaltung";
   const HERKUNFT = "peBs Geräteverwaltung";
@@ -48,6 +48,10 @@
     const x = Number(s);
     return Number.isFinite(x) ? x : NaN;
   };
+  // Auswahllisten immer von A bis Z (Wunsch des Nutzers, ab 2.16.0): Umlaute wie im Deutschen, Groß/klein egal, „Raum 2“ vor „Raum 10“
+  const azVergleich = (a, b) => String(a ?? "").localeCompare(String(b ?? ""), "de", { sensitivity: "base", numeric: true });
+  const az = (l) => [...(l || [])].sort(azVergleich);
+  const azPaare = (o) => Object.entries(o || {}).sort(([a, x], [b, y]) => (a === "" ? -1 : b === "" ? 1 : azVergleich(x, y))); // „nicht ändern“ (leerer Wert) bleibt oben
   const anzahlVor = (x) => (x.stueck > 1 ? `${x.stueck}${NB}×${NB}` : ""); // „6 × “ vor dem Namen (Packungen × Stück je Packung)
   const packungText = (x) => (x.packung > 1 ? `${x.menge > 1 ? `${x.menge}${NB}×${NB}` : ""}${x.packung}er-Pack` : ""); // „2 × 3er-Pack“
   const webOk = (u) => typeof u === "string" && /^https?:\/\/[^\s<>"'`]+$/.test(u);
@@ -3282,13 +3286,13 @@
       const zustaende = { "": "nicht ändern", ...this._d.zustaende, ausgemustert: "nicht mehr in Verwendung (ausgemustert)" };
       const gewaehlt = [...m.ids].map((id) => this._geraet(id)).filter(Boolean);
       const inGruppe = gewaehlt.filter((x) => this._gruppe(x.gruppe)).length;
-      const liste = (l, id) => `<datalist id="${id}">${(l || []).map((v) => `<option value="${esc(v)}">`).join("")}</datalist>`;
+      const liste = (l, id) => `<datalist id="${id}">${az(l).map((v) => `<option value="${esc(v)}">`).join("")}</datalist>`;
       return `<div data-anker="mehr"></div><div class="mehr-leiste"><b>${n} ausgewählt${verdeckt ? ` <span class="klein">(${verdeckt} davon gerade nicht in der Liste)</span>` : ""}</b>
           ${sichtbar.length ? this._wahlKnopf(sichtbar).replace(/>(Alle|Keine)</, (_t, w) => `>${w === "Alle" ? "Alle in der Liste" : "Keins in der Liste"}<`) : ""}
           ${n ? `<button class="k mini" data-aktion="wahlLeeren">Auswahl leeren</button><button class="k mini haupt" data-aktion="mehrHin"><ha-icon icon="mdi:pencil-outline"></ha-icon>Ändern</button>` : ""}<button class="k mini" data-aktion="mehr"><ha-icon icon="mdi:close"></ha-icon>Fertig</button></div>
         <div class="form"><h4><ha-icon icon="mdi:checkbox-multiple-marked-outline"></ha-icon>Für alle ausgewählten Geräte setzen</h4>
           <div class="feld"><label><span>Bereich</span><input data-m="bereich" data-fokus="m:bereich" maxlength="60" value="${esc(m.werte.bereich)}" placeholder="nicht ändern" list="pebs-gv-m-bereiche"></label>${this._katHtml()}
-          <label><span>Zustand</span><select data-m="zustand">${Object.entries(zustaende).map(([k, t]) => `<option value="${k}"${m.werte.zustand === k ? " selected" : ""}>${esc(t)}</option>`).join("")}</select></label>
+          <label><span>Zustand</span><select data-m="zustand">${azPaare(zustaende).map(([k, t]) => `<option value="${k}"${m.werte.zustand === k ? " selected" : ""}>${esc(t)}</option>`).join("")}</select></label>
           <label><span>Überschrift</span><select data-m="titel_auto">${[["", "nicht ändern"], ["ja", "automatisch (Kategorie Hersteller Modell)"], ["nein", "eigener Name"]].map(([k, t]) => `<option value="${k}"${m.werte.titel_auto === k ? " selected" : ""}>${t}</option>`).join("")}</select></label>
           <label><span>Standort</span><input data-m="standort" data-fokus="m:standort" maxlength="80" value="${esc(m.werte.standort)}" placeholder="nicht ändern" list="pebs-gv-m-standorte"></label>
           <label><span>Für</span><input data-m="person" data-fokus="m:person" maxlength="60" value="${esc(m.werte.person)}" placeholder="nicht ändern" list="pebs-gv-m-personen"></label>
@@ -3468,7 +3472,7 @@
         const offen = this._ansichten.has(key);
         return `<div class="beleg"><div class="bt"><ha-icon icon="${DOK_ICON[d.art] || "mdi:file-document-outline"}"></ha-icon><b>${esc(d.titel || `Dokument ${d.paperless_id}`)}</b><span class="klein">${esc([this._d.dok_arten[d.art], d.datum ? datum(d.datum) : ""].filter(Boolean).join(" · "))}</span></div>
           <div class="knoepfe treffer" style="border:0;padding:0"><button class="k mini ${offen ? "" : "haupt"}" data-aktion="dokZeigen|${esc(x.id)}|${d.paperless_id}"><ha-icon icon="${offen ? "mdi:chevron-up" : "mdi:eye-outline"}"></ha-icon>${offen ? "Ausblenden" : "Anzeigen"}</button><button class="k mini" data-aktion="belegOeffnen|${d.paperless_id}"><ha-icon icon="mdi:open-in-new"></ha-icon>Öffnen</button>
-            ${admin ? `<select data-dokart="${esc(x.id)}|${d.paperless_id}" aria-label="Art des Dokuments">${Object.entries(this._d.dok_arten).map(([k, n]) => `<option value="${k}"${d.art === k ? " selected" : ""}>${esc(n)}</option>`).join("")}</select><button class="k mini rot" data-aktion="dokWeg|${esc(x.id)}|${d.paperless_id}" title="Vom Gerät lösen – das Dokument bleibt in Paperless"><ha-icon icon="mdi:link-variant-off"></ha-icon>Lösen</button>` : ""}</div>
+            ${admin ? `<select data-dokart="${esc(x.id)}|${d.paperless_id}" aria-label="Art des Dokuments">${azPaare(this._d.dok_arten).map(([k, n]) => `<option value="${k}"${d.art === k ? " selected" : ""}>${esc(n)}</option>`).join("")}</select><button class="k mini rot" data-aktion="dokWeg|${esc(x.id)}|${d.paperless_id}" title="Vom Gerät lösen – das Dokument bleibt in Paperless"><ha-icon icon="mdi:link-variant-off"></ha-icon>Lösen</button>` : ""}</div>
           <div class="ansicht-platz" data-platz="${esc(key)}"></div></div>`;
       }).join("");
       const s = this._suchen.get(x.id);
@@ -3512,7 +3516,7 @@
     }
 
     _zuTreffer(geraete) {
-      return geraete.filter((x) => this._passt([x.name, x.anzeige, x.hersteller, x.modell, x.artikelnummer, x.seriennummer, x.bereich, x.kategorie, x.standort, x.ip, x.person], this._zuAuf.text));
+      return geraete.filter((x) => this._passt([x.name, x.anzeige, x.hersteller, x.modell, x.artikelnummer, x.seriennummer, x.bereich, x.kategorie, x.standort, x.ip, x.person], this._zuAuf.text)).sort((a, b) => azVergleich(a.anzeige, b.anzeige));
     }
 
     _zuTrefferHtml(v, geraete) {
@@ -3534,8 +3538,8 @@
       const werteVon = (k) => [...new Set(alle.map((y) => y[k]).filter(Boolean))].sort((a, b) => a.localeCompare(b, "de"));
       const listen = { bereiche: this._d.bereiche, standorte: this._d.standorte, personen: this._d.personen, hersteller: werteVon("hersteller"), haendler: werteVon("haendler") };
       // IP-Adressen aus der FRITZ!Box als Auswahl beim Tippen (Adresse mit Gerätenamen) – nichts wird geprüft
-      const netz = (this._d.netz || []).map((n) => `<option value="${esc(n.ip)}" label="${esc(n.name)}">`).join("");
-      const wahl = (k, werte) => `<select data-f="${k}">${Object.entries(werte).map(([a, n]) => `<option value="${a}"${f.werte[k] === a ? " selected" : ""}>${esc(n)}</option>`).join("")}</select>`;
+      const netz = [...(this._d.netz || [])].sort((a, b) => azVergleich(a.name, b.name)).map((n) => `<option value="${esc(n.ip)}" label="${esc(n.name)}">`).join("");
+      const wahl = (k, werte) => `<select data-f="${k}">${azPaare(werte).map(([a, n]) => `<option value="${a}"${f.werte[k] === a ? " selected" : ""}>${esc(n)}</option>`).join("")}</select>`;
       const unten = { name: `<small data-titel>${esc(this._titelText())}</small>`, packung: `<small data-stueck>${esc(this._stueckText(f.werte))}</small>`, garantie_bis: `<small data-berechnet>${esc(this._endeText(f.werte))}</small>`, ip: netz ? "<small>Adressen aus der FRITZ!Box erscheinen als Auswahl</small>" : "" };
       return `<div class="form" data-form data-anker="form"><h4><ha-icon icon="${f.id ? "mdi:pencil-outline" : "mdi:plus"}"></ha-icon>${f.id ? "Gerät bearbeiten" : "Neues Gerät"}</h4>
         ${FORM.map(([titel, icon, felder]) => `<h4 style="margin-top:12px"><ha-icon icon="${icon}"></ha-icon>${titel}</h4><div class="feld">${felder.map(([k, n, attr = "", liste]) => k === "kategorie" ? this._katHtml() : `<label class="${["name", "handbuch_url", "web_url", "fall_notiz"].includes(k) ? "breit" : ""}"><span>${n}</span><input data-f="${k}" data-fokus="f:${k}" value="${esc(k === "name" ? this._titelFeld() : f.werte[k] ?? "")}" ${attr} ${liste ? `list="pebs-gv-${liste}"` : ""}>${unten[k] || ""}</label>${k === "name" ? `<label class="haken breit"><input type="checkbox" data-auto ${f.auto ? "checked" : ""}> Überschrift automatisch aktualisieren (Gerätekategorie Hersteller Modell)</label>` : ""}`).join("")}${titel === "Gerät" ? `<label><span>Zustand</span>${wahl("zustand", this._d.zustaende)}</label>` : titel === "Garantie" ? `<label><span>Art</span>${wahl("garantie_art", this._d.garantie_arten)}</label>` : ""}</div>`).join("")}
@@ -3543,7 +3547,7 @@
         ${f.weitere.map((w, i) => `<div class="paar"><input data-w="${i}|name" data-fokus="w:${i}n" value="${esc(w.name)}" placeholder="z. B. Nennleistung" aria-label="Bezeichnung"><input data-w="${i}|wert" data-fokus="w:${i}w" value="${esc(w.wert)}" placeholder="Wert" aria-label="Wert"></div>`).join("")}
         <div class="knoepfe"><button class="k mini" data-aktion="weitere"><ha-icon icon="mdi:plus"></ha-icon>Angabe hinzufügen</button></div>
         <div class="feld"><label class="breit"><span>Notiz (keine Passwörter)</span><textarea data-f="notiz" data-fokus="f:notiz" maxlength="3000">${esc(f.werte.notiz)}</textarea></label></div>
-        ${Object.entries(listen).map(([k, w]) => `<datalist id="pebs-gv-${k}">${(w || []).map((v) => `<option value="${esc(v)}">`).join("")}</datalist>`).join("")}<datalist id="pebs-gv-netz">${netz}</datalist>
+        ${Object.entries(listen).map(([k, w]) => `<datalist id="pebs-gv-${k}">${az(w).map((v) => `<option value="${esc(v)}">`).join("")}</datalist>`).join("")}<datalist id="pebs-gv-netz">${netz}</datalist>
         <div class="knoepfe"><button class="k haupt" data-aktion="formSpeichern"><ha-icon icon="mdi:content-save-outline"></ha-icon>Speichern</button><button class="k" data-aktion="formWeg"><ha-icon icon="mdi:close"></ha-icon>Abbrechen</button></div></div>`;
     }
 
@@ -3562,7 +3566,7 @@
       const eigene = this._kf.werte.kategorie;
       const alle = [...(this._d.kategorien || [])];
       if (eigene && !alle.includes(eigene)) alle.push(eigene); // gerade neu angelegt, noch nicht gespeichert
-      alle.sort((a, b) => a.localeCompare(b, "de"));
+      alle.sort(azVergleich);
       const text = this._kf.kat.text.trim().replace(/\s+/g, " ");
       const gleich = alle.find((k) => k.toLowerCase() === text.toLowerCase());
       return { liste: alle.filter((k) => this._passt([k], text)), neu: text && !gleich ? text : "", gleich };
@@ -3616,6 +3620,7 @@
         "<b>Liste durcharbeiten (neu in 2.7):</b> Nach dem Speichern klappt das Gerät zu und bekommt die Marke „✓ gespeichert“. Die Liste bleibt stehen, das nächste Gerät steht gleich darunter – auch wenn das gespeicherte durch einen neuen Bereich an eine andere Stelle gewandert ist. Nur ein neu angelegtes Gerät wird noch angesprungen.",
         "<b>Überschrift automatisch (neu in 2.9):</b> Mit dem Haken „Überschrift automatisch aktualisieren“ unter dem Namen heißt das Gerät immer nach Gerätekategorie, Hersteller und Modell, z. B. „Steckdose Meross mss210p“ – auch wenn du diese Angaben später änderst. Die Anzahl steht davor („4 × …“). Bei neuen Geräten von Hand ist der Haken an; tippst du selbst einen Namen, geht er aus, leerst du das Feld, geht er wieder an. Bei Geräten, die es schon gab oder die aus Vorschlägen und Dokumenten kommen, ist er aus. Für viele auf einmal: „Mehrere ändern“ › „Überschrift“. Dein eigener Name bleibt immer gespeichert: Haken weg, und er steht wieder da.",
         "<b>Packungen mit mehreren Stück (neu in 2.6):</b> „Anzahl“ ist die Zahl der gekauften Packungen – wie auf Bestellung und Rechnung. „Stück je Packung“ sagt, wie viele darin sind. Bei 2 × 3er-Pack steht in der Liste „6 × …“ und klein darunter „2 × 3er-Pack“; unter „Kauf“ kommt der Stückpreis dazu, der Gesamtpreis bleibt gleich. Angaben wie „3er-Pack“, „3er Set“, „3 Stück“ oder „Pack of 3“ im Namen werden bei neuen Geräten erkannt, bei den vorhandenen einmalig beim Update. Was du selbst einträgst, geht vor. Der Originaltitel bleibt gespeichert und steht aufgeklappt unter „Gerät“.",
+        "<b>Auswahllisten von A bis Z (neu in 2.16):</b> Alle Auswahllisten sind alphabetisch sortiert – Bereich, Gerätekategorie, Zustand, Standort, Für, Hersteller, Lieferant, Gruppe, Art der Garantie, Art des Dokuments, die Adressen aus der FRITZ!Box (nach Gerätename) und die Geräte bei „Gehört zu …“. Umlaute stehen bei ihrem Grundbuchstaben (Ä bei A), Groß- und Kleinschreibung spielt keine Rolle. „nicht ändern“ bleibt immer ganz oben.",
         "<b>Mehrfachauswahl: Gruppe, Standort, Für, Löschen (neu in 2.15):</b> Unter „Mehrere ändern“ gibt es zusätzlich die Felder <b>Standort</b>, <b>Für</b> und <b>Gruppe</b>. Bei „Gruppe“ wählst du eine vorhandene aus der Liste – dann kommen alle ausgewählten Geräte dazu – oder tippst einen neuen Namen: Dann wird aus der Auswahl eine neue Gruppe (mindestens zwei Geräte). Neben „Anwenden“ stehen <b>aus Gruppe nehmen</b> (die Geräte bleiben und stehen wieder einzeln) und <b>löschen …</b>. Vor dem Löschen zeigt eine Rückfrage <b>alle</b> betroffenen Geräte mit Bereich, Gruppe und Preis; erst „Geräte löschen“ darunter löscht. Gelöschtes ist auch aus der Garantieliste weg, Dokumente bleiben in Paperless.",
         "<b>Mehrere Geräte auf einmal ändern (neu in 2.5):</b> „Mehrere ändern“ neben den Reitern zeigt Kästchen vor den Geräten. Antippen wählt aus, „Alle“ an der Überschrift nimmt den ganzen Bereich, „Alle in der Liste“ alles, was gerade zu sehen ist – am schnellsten zuerst suchen, dann alle auswählen. Oben Bereich, Gerätekategorie und/oder Zustand wählen und „Anwenden“; was auf „nicht ändern“ steht, bleibt. „Nicht mehr in Verwendung“ verschiebt nach „Ausgemustert“; dort ausgewählt und auf „in Betrieb“ gesetzt, kommen die Geräte zurück. „Fertig“ beendet die Auswahl.",
         "<b>Aus einem Dokument:</b> Im peBs Assistenten steht unter jedem ausgewerteten Dokument „Als Gerät übernehmen“. Seriennummer, Modell, Kaufpreis usw. kommen aus den Eckdaten, das Dokument hängt gleich am Gerät. Gibt es das Gerät schon (gleiche Seriennummer), werden nur leere Felder ergänzt.",

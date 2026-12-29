@@ -244,4 +244,4 @@ def netzwerk(hass: HomeAssistant) -> dict[str, dict[str, Any]]:
 
 def personen(hass: HomeAssistant) -> list[str]:
     namen = {logik.txt(s.attributes.get("friendly_name") or s.name, 60) for s in hass.states.async_all("person")}
-    return sorted((n for n in namen if n), key=str.casefold)
+    return sorted((n for n in namen if n), key=logik.az)

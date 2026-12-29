@@ -45,6 +45,14 @@ _LEER = (None, "")
 
 # ---------------------------------------------------------------- Hilfen
 
+_AZ = str.maketrans({"ä": "a", "ö": "o", "ü": "u"})
+
+
+def az(wert: Any) -> str:
+    """Schlüssel zum Sortieren von A bis Z: Groß/klein egal, Umlaute bei ihrem Grundbuchstaben (Ä bei A, nicht hinter Z)."""
+    return str(wert or "").casefold().translate(_AZ)
+
+
 def txt(wert: Any, laenge: int = MAX_TEXT) -> str:
     """Einzeiliger Text ohne doppelte Leerzeichen, höchstens ``laenge`` Zeichen."""
     if wert is None or isinstance(wert, (dict, list)):
@@ -844,7 +852,7 @@ def gruppen_auswerten(sp: dict[str, Any], liste: list[dict[str, Any]]) -> list[d
         bereiche = [x["bereich"] for x in teile if x["bereich"]]
         aus.append({"id": g["id"], "name": g["name"], "ids": [x["id"] for x in alle],
                     "bereich": max(bereiche, key=bereiche.count) if bereiche else ""})
-    return sorted(aus, key=lambda g: g["name"].casefold())
+    return sorted(aus, key=lambda g: az(g["name"]))
 
 
 def gruppen_vorschlagen(sp: dict[str, Any], liste: list[dict[str, Any]]) -> list[dict[str, Any]]:
@@ -1291,10 +1299,10 @@ def auswerten(sp: dict[str, Any], ha: list[dict[str, Any]], netz: dict[str, dict
     return {
         "geraete": liste, "vorschlaege": vorschlaege, "gruppen": gruppen_auswerten(sp, liste),
         "gruppen_vorschlaege": gruppen_vorschlagen(sp, liste),
-        "bereiche": [*BEREICHE, *sorted(benutzt - set(BEREICHE), key=str.casefold)],
-        "kategorien": sorted(kategorien.values(), key=str.casefold),
+        "bereiche": sorted({*BEREICHE, *benutzt}, key=az),  # ab 2.16.0 alle Auswahllisten von A bis Z
+        "kategorien": sorted(kategorien.values(), key=az),
         "standorte": sorted({x["standort"] for x in liste if x["standort"]} | {g["standort"] for g in ha if g.get(
-            "standort")}, key=str.casefold),
+            "standort")}, key=az),
         "zaehler": {
             "geraete": anzahl(aktiv), "archiv": anzahl(x for x in liste if x["archiviert"]),
             "vorschlaege": len(vorschlaege), "gruppen": len(sp["gruppen"]),
