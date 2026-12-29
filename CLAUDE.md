@@ -7,6 +7,8 @@
 - Push auf `main` → Action „Release“ legt Tag und Release an. Betreff „x.y.z: Was ist neu“, darunter kurz auf Deutsch.
 - Neue Funktionen auch in den zugeklappten Erklärungen der Karte beschreiben.
 - Vor einem Neustart von Home Assistant prüfen, ob ein Update oder Backup läuft.
+- Home Assistant nie selbst neu starten (Regel seit 29.12.2026): Neustart über die Neustart-Zentrale eintragen
+  (`pebs_logs_auswertung.neustart`: vor der Installation `aktion: arbeite`, danach `aktion: wunsch`).
 
 ## Datenschutz
 
@@ -69,6 +71,22 @@
     mehreren einzelnen Artikeln stehen als Hinweis über der Liste (`gruppen_vorschlagen`, Karte `_zusammenHtml`).
   - Eine Gruppe zählt in den Zählern als ein Gerät (`anzahl` in `auswerten`). An die Garantieablaufliste gehen die Artikel einzeln.
   - Karte: `_paketHtml` (Gruppe in der Liste), `_gruppeFormHtml` (anlegen und bearbeiten), Aktionen `_a_gr…`.
+- Packung aufteilen (ab 2.14.0, Wunsch vom 30.12.2026: ein als Einzelartikel angelegter Eintrag mit mehreren Stück soll auf
+  Knopfdruck zu einzelnen Teilen in einer Gruppe werden): Dienst `geraet` mit `aktion: aufteilen` (`logik.aufteilen`).
+  - Aus `menge × packung` Stück (2 bis `MAX_AUFTEILEN`) werden so viele Geräte mit `menge = packung = 1`. Der Eintrag selbst
+    bleibt Teil 1 (Kennung, Garantie-Kennung, Links bleiben gültig), die anderen sind Kopien mit allen Angaben und
+    Dokumenten, aber ohne Seriennummer, IP, MAC, Netzwerkname, `ha_id`, `garantie_id` und Garantiefall. Preis auf den Cent
+    verteilt (32,99 € → 11,00 / 11,00 / 10,99). `name` bleibt der Originaltitel.
+  - Felder je Teil: `teil` (Nummer), `teil_von`, `teil_packung` (Stück je Packung vorher – damit `_anzeige` „3er-Pack“ aus dem
+    Titel nimmt und das Zusammenfassen die Packung wiederherstellt), `teil_aus` (Kennung von Teil 1). `auswerten` gibt
+    `teil_text` („Teil 1 von 3“) – steht in der Zeile und unter „Kauf“.
+  - Gruppe: die vorhandene des Eintrags, sonst eine neue mit der Überschrift des Eintrags als Namen.
+  - Zurück: `aktion: zusammenfassen` an einem beliebigen Teil (`logik.zusammenfassen`) – alle noch vorhandenen Teile werden
+    wieder ein Eintrag (Angaben von Teil 1, Preise addiert, Dokumente dazu, Seriennummern der anderen in die Notiz); sind
+    nicht mehr alle Teile da, wird die Anzahl die Zahl der Teile mit Packung 1.
+  - Karte: Knöpfe „Aufteilen“ (nur bei `stueck > 1`) und „Wieder zusammenfassen“ (nur bei `teil_text`) in `_detailsHtml`,
+    beide mit Rückfrage an Ort und Stelle über `_frage` (`teil:<id>`, `zus:<id>`), ausgeführt über `_a_geraet`; nach dem
+    Aufteilen ist die Gruppe offen. Hilfe: „Packung aufteilen“ in „Wichtig zu wissen“.
 - Anzahl, Einzelpreis, Gesamtpreis sind im Formular eigene Felder und rechnen gegenseitig mit (`_preisRechnen`).
 - Angaben am aufgeklappten Gerät (ab 2.2.0, Wunsch: „schnell erfassbar fürs Auge“, stärker abgetrennt): jede Angabe ein
   eigenes Kästchen (`.werte > div`, erzeugt von `z()` und `gruppe()` in `_detailsHtml`) – grau hinterlegt, farbiger

@@ -282,3 +282,49 @@ def test_ueberschrift_automatisch():
     assert L.speicher_sauber(sp)["geraete"][neu]["titel_auto"] is True
     leer = L.geraet_setzen(sp, {"name": "Nur Name", "titel_auto": True}, ZEIT)["id"]
     assert zeige(leer) == "Nur Name"
+
+
+def test_packung_aufteilen_und_wieder_zusammenfassen():
+    sp = L.speicher_sauber({})
+    r = L.geraet_setzen(sp, {"name": "Mustersensor mit App, 3er-Pack", "kaufpreis": 32.99, "kaufdatum": "2025-04-01",
+                             "bestellnummer": "000-1111111-2222222", "seriennummer": "MU-1", "garantie_monate": 24}, ZEIT)
+    gid = r["id"]
+    L.dokument_setzen(sp, {"id": gid, "paperless_id": 7, "titel": "Rechnung Musterhandel", "art": "rechnung"}, ZEIT)
+    assert sp["geraete"][gid]["packung"] == 3
+    t = L.geraet_aktion(sp, gid, "aufteilen", ZEIT)
+    assert t["ok"] and len(t["ids"]) == 3 and t["ids"][0] == gid and len(sp["geraete"]) == 3
+    teile = [sp["geraete"][i] for i in t["ids"]]
+    assert [x["kaufpreis"] for x in teile] == [11.0, 11.0, 10.99]  # auf den Cent genau verteilt
+    assert [x["seriennummer"] for x in teile] == ["MU-1", "", ""] and all(x["menge"] == x["packung"] == 1 for x in teile)
+    assert all(x["gruppe"] == t["gruppe"] and x["dokumente"] and x["kaufdatum"] == "2025-04-01" for x in teile)
+    assert sp["gruppen"][t["gruppe"]]["name"] == "Mustersensor mit App"
+    assert L.speicher_sauber(sp) == sp
+    erg = L.auswerten(sp, [], {}, HEUTE)
+    assert sorted(x["teil_text"] for x in erg["geraete"]) == ["Teil 1 von 3", "Teil 2 von 3", "Teil 3 von 3"]
+    assert {x["anzeige"] for x in erg["geraete"]} == {"Mustersensor mit App"} and erg["zaehler"]["geraete"] == 1
+    assert erg["zaehler"]["wert"] == 32.99 and len(L.garantie_daten(sp)) == 3 and not erg["gruppen_vorschlaege"]
+    assert not L.geraet_aktion(sp, gid, "aufteilen", ZEIT)["ok"]  # ein einzelnes Stück lässt sich nicht teilen
+
+    L.geraet_setzen(sp, {"id": t["ids"][1], "seriennummer": "MU-2", "standort": "Keller"}, ZEIT)
+    L.dokument_setzen(sp, {"id": t["ids"][2], "paperless_id": 8, "titel": "Handbuch", "art": "handbuch"}, ZEIT)
+    z = L.geraet_aktion(sp, t["ids"][2], "zusammenfassen", ZEIT)
+    e = sp["geraete"][gid]
+    assert z["ok"] and z["id"] == gid and list(sp["geraete"]) == [gid] and not sp["gruppen"] and e["gruppe"] == ""
+    assert (e["menge"], e["packung"], e["kaufpreis"], e["seriennummer"]) == (1, 3, 32.99, "MU-1")
+    assert "MU-2" in e["notiz"] and {d["paperless_id"] for d in e["dokumente"]} == {7, 8} and not e["teil_aus"]
+    assert not L.geraet_aktion(sp, gid, "zusammenfassen", ZEIT)["ok"] and L.speicher_sauber(sp) == sp
+
+
+def test_aufteilen_in_vorhandener_gruppe_und_ohne_preis():
+    sp = L.speicher_sauber({})
+    a = L.geraet_setzen(sp, {"name": "Musterschrank Korpus", "gruppe": "Musterschrank"}, ZEIT)["id"]
+    b = L.geraet_setzen(sp, {"name": "Musterschrank Tür", "menge": 2, "gruppe": "Musterschrank"}, ZEIT)["id"]
+    t = L.geraet_aktion(sp, b, "aufteilen", ZEIT)
+    assert t["ok"] and len(sp["gruppen"]) == 1 and t["gruppe"] == sp["geraete"][a]["gruppe"]
+    assert all(sp["geraete"][i]["kaufpreis"] is None for i in t["ids"])
+    del sp["geraete"][t["ids"][1]]  # ein Teil gelöscht: der Rest wird ein Eintrag mit dem, was noch da ist
+    L.geraet_aktion(sp, b, "aufteilen", ZEIT)
+    assert L.geraet_aktion(sp, b, "zusammenfassen", ZEIT)["ok"] and sp["geraete"][b]["menge"] == 1
+    L.geraet_aktion(sp, a, "archivieren", ZEIT)
+    L.geraet_setzen(sp, {"id": a, "menge": 2}, ZEIT)
+    assert not L.geraet_aktion(sp, a, "aufteilen", ZEIT)["ok"]

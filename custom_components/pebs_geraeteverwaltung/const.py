@@ -4,7 +4,7 @@ from __future__ import annotations
 
 DOMAIN = "pebs_geraeteverwaltung"
 NAME = "peBs Geräteverwaltung"
-VERSION = "2.13.2"
+VERSION = "2.14.0"
 REPO = "https://github.com/bryce2071/peBs-ha-geraeteverwaltung"
 
 SPEICHER_VERSION = 1
@@ -74,6 +74,7 @@ MAX_NOTIZ = 3000
 MAX_VERWORFEN = 6000
 MAX_MONATE = 600
 MAX_MENGE = 999
+MAX_AUFTEILEN = 50  # so viele einzelne Geräte entstehen höchstens aus einem Eintrag
 
 DIENSTE = ("daten", "aktualisieren", "geraet", "mehrere", "gruppe", "dokument", "dokumente_suchen", "vorschlag", "aus_dokument",
            "einstellungen", "diagnose", "verbund_suchen", "garantie_daten", "garantie_speichern",

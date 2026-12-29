@@ -13,6 +13,8 @@ geraet:
           - archivieren
           - zurueckholen
           - loeschen
+          - aufteilen
+          - zusammenfassen
     name:
       selector:
         text:

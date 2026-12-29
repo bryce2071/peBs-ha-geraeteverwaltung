@@ -23,7 +23,7 @@
     },
     "geraet": {
       "name": "Save device",
-      "description": "Create, change, archive, restore or delete a device.",
+      "description": "Create, change, archive, restore or delete a device; aufteilen turns an entry with several pieces into single devices in one group, zusammenfassen undoes that.",
       "fields": {
         "id": {
           "name": "ID",

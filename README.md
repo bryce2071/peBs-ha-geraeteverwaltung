@@ -7,6 +7,8 @@ Home-Assistant-Integration mit Karte: alle Geräte im Haus an einer Stelle.
   beliebige weitere Angaben und Dokumente aus Paperless-ngx.
 - **Überschrift automatisch:** Haken je Gerät – die Überschrift folgt Gerätekategorie, Hersteller und Modell. Der eigene Name bleibt gespeichert.
 - **Packungen:** „Stück je Packung“ (aus dem Titel erkannt, z. B. „3er-Pack“) – die Liste zeigt die Stückzahl, dazu den Stückpreis.
+- **Packung aufteilen:** Ein Eintrag mit mehreren Stück wird auf Knopfdruck zu einzelnen Geräten in einer Gruppe (Preis
+  verteilt, Angaben und Dokumente kopiert) – und mit „Wieder zusammenfassen“ zurück. Dienst `geraet`, `aktion: aufteilen`.
 - **Auf- und Zuklappen:** alle Bereiche, alle Geräte eines Bereichs, alle Artikel einer Gruppe. Nach dem Speichern bleibt die
   Liste stehen, das nächste Gerät folgt.
 - **Mehrfachauswahl:** Bereich, Gerätekategorie, Zustand und automatische Überschrift für viele Geräte auf einmal setzen (Karte oder Dienst `mehrere`).

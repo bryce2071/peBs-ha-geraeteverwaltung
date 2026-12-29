@@ -7,6 +7,7 @@ Assistenten zuordnen, Kaufdaten aus der peBs Garantieablaufliste dazunehmen.
 from __future__ import annotations
 
 import calendar
+import copy
 import ipaddress
 import math
 import re
@@ -22,6 +23,7 @@ from .const import (
     GARANTIE_ARTEN,
     GARANTIE_DOKUMENTE,
     KATEGORIEN,
+    MAX_AUFTEILEN,
     MAX_DOKUMENTE,
     MAX_EINTRAEGE,
     MAX_GRUPPEN,
@@ -365,7 +367,8 @@ def leeres_geraet(zeit: str = "") -> dict[str, Any]:
     return {"id": "", **dict.fromkeys(_TEXTE, ""), **dict.fromkeys(_DATEN), **dict.fromkeys(_URLS, ""),
             "kaufpreis": None, "menge": 1, "packung": 1, "titel_auto": False, "garantie_monate": None, "garantie_art": "garantie", "fall": None,
             "kauf_quelle": _kauf_quelle(None), "beleg_nicht": [], "beleg_gesucht": None, "zustand": "betrieb", "notiz": "", "weitere": [], "dokumente": [],
-            "ha_id": "", "garantie_id": "", "gruppe": "", "doks": [], "quelle": "hand", "archiviert": None, "angelegt": zeit,
+            "ha_id": "", "garantie_id": "", "gruppe": "", "doks": [],
+            "teil": 0, "teil_von": 0, "teil_packung": 0, "teil_aus": "", "quelle": "hand", "archiviert": None, "angelegt": zeit,
             "geaendert": zeit}
 
 
@@ -390,6 +393,7 @@ def geraet_sauber(roh: Any) -> dict[str, Any] | None:
         e[k] = url_sauber(roh.get(k))
     zustand, quelle = txt(roh.get("zustand"), 20), txt(roh.get("quelle"), 20)
     g_art = txt(roh.get("garantie_art"), 20)
+    t_aus = txt(roh.get("teil_aus"), 20)
     e.update(
         id=gid, menge=ganz_sauber(roh.get("menge"), 1, MAX_MENGE) or 1,
         packung=ganz_sauber(roh.get("packung"), 1, MAX_MENGE) or 1, titel_auto=roh.get("titel_auto") is True,
@@ -401,9 +405,15 @@ def geraet_sauber(roh: Any) -> dict[str, Any] | None:
         zustand=zustand if zustand in ZUSTAENDE else "betrieb", notiz=mehrzeilig(roh.get("notiz"), MAX_NOTIZ),
         weitere=weitere_sauber(roh.get("weitere")), dokumente=doks[:MAX_DOKUMENTE], ha_id=txt(roh.get("ha_id"), 64),
         garantie_id=txt(roh.get("garantie_id"), 20), gruppe=txt(roh.get("gruppe"), 20),
+        teil=ganz_sauber(roh.get("teil"), 1, MAX_MENGE * MAX_MENGE) or 0,
+        teil_von=ganz_sauber(roh.get("teil_von"), 2, MAX_MENGE * MAX_MENGE) or 0,
+        teil_packung=ganz_sauber(roh.get("teil_packung"), 1, MAX_MENGE) or 0,
+        teil_aus=t_aus if re.fullmatch(r"v[0-9a-z]{2,19}", t_aus) else "",
         doks=[d for d in (txt(x, 40) for x in roh.get("doks") or []) if re.fullmatch(r"d[0-9a-z]{2,39}", d)][:20],
         quelle=quelle if quelle in QUELLEN else "hand", archiviert=txt(roh.get("archiviert"), 40) or None,
         angelegt=txt(roh.get("angelegt"), 40), geaendert=txt(roh.get("geaendert"), 40))
+    if not (e["teil"] and e["teil_von"] and e["teil_aus"]):
+        e.update(teil=0, teil_von=0, teil_packung=0, teil_aus="")
     return e
 
 
@@ -591,6 +601,10 @@ def geraet_aktion(sp: dict[str, Any], gid: str, aktion: str, zeit: str) -> dict[
         del sp["geraete"][gid]
         _gruppen_pruefen(sp, {e["gruppe"]})
         return {"ok": True, "id": gid, "text": f"„{e['name']}“ gelöscht."}
+    if aktion == "aufteilen":
+        return aufteilen(sp, gid, zeit)
+    if aktion == "zusammenfassen":
+        return zusammenfassen(sp, gid, zeit)
     return {"ok": False, "fehler": f"Unbekannte Aktion „{aktion}“."}
 
 
@@ -714,6 +728,82 @@ def gruppe_dienst(sp: dict[str, Any], d: dict[str, Any], zeit: str) -> dict[str,
     sp["gruppen_nicht"] = [k for k in sp["gruppen_nicht"] if k not in keys]
     _merken(sp, {_bestellung(e) for e in raus})
     return {"ok": True, "id": gid, "text": "Gespeichert."}
+
+
+# ---------------------------------------------------------------- Aufteilen: aus einer Packung werden einzelne Geräte
+
+def _anzeige(e: dict[str, Any]) -> str:
+    """Überschrift ohne Anzahl. Bei einem Teil aus einer aufgeteilten Packung zählt deren Packungsangabe."""
+    return (e["titel_auto"] and titel_auto(e)) or ohne_packung(e["name"], e["teil_packung"] if e["teil_von"] else e["packung"])
+
+
+def aufteilen(sp: dict[str, Any], gid: str, zeit: str) -> dict[str, Any]:
+    """Ein Eintrag mit mehreren Stück (Anzahl × Stück je Packung) wird zu so vielen einzelnen Geräten in einer Gruppe.
+    Der Eintrag selbst bleibt als Teil 1 (Kennung, Links und Garantieliste bleiben gültig), die anderen sind Kopien ohne
+    Seriennummer, Netzwerkdaten und Garantiefall. Der Preis wird auf den Cent genau verteilt."""
+    alt = sp["geraete"].get(gid)
+    if alt is None:
+        return {"ok": False, "fehler": "Das Gerät gibt es nicht mehr."}
+    n = alt["menge"] * alt["packung"]
+    if alt["archiviert"]:
+        return {"ok": False, "fehler": "Ausgemusterte Geräte bitte erst zurückholen."}
+    if n < 2:
+        return {"ok": False, "fehler": "Das ist nur ein Stück – es gibt nichts aufzuteilen."}
+    if n > MAX_AUFTEILEN:
+        return {"ok": False, "fehler": f"Mehr als {MAX_AUFTEILEN} Stück lassen sich nicht aufteilen."}
+    if len(sp["geraete"]) + n - 1 > MAX_EINTRAEGE:
+        return {"ok": False, "fehler": "Zu viele Geräte."}
+    gruppe = alt["gruppe"] if alt["gruppe"] in sp["gruppen"] else ""
+    if not gruppe and len(sp["gruppen"]) >= MAX_GRUPPEN:
+        return {"ok": False, "fehler": "Zu viele Gruppen."}
+    if not gruppe:
+        gruppe = _neue_gruppe(sp, _anzeige(alt) or alt["name"], zeit)
+    cent = None if alt["kaufpreis"] is None else round(alt["kaufpreis"] * 100)
+    ids = []
+    for nr in range(1, n + 1):
+        e = copy.deepcopy(alt)
+        e.update(menge=1, packung=1, teil=nr, teil_von=n, teil_packung=alt["packung"], teil_aus=gid, gruppe=gruppe,
+                 geaendert=zeit, kaufpreis=None if cent is None else (cent // n + (1 if nr <= cent % n else 0)) / 100)
+        if nr > 1:  # was nur zu einem einzelnen Stück gehört, bleibt bei Teil 1
+            e.update(id=neue_id(sp["geraete"]), seriennummer="", ip="", mac="", netzname="", ha_id="", garantie_id="",
+                     fall=None, angelegt=zeit)
+        sp["geraete"][e["id"]] = e
+        ids.append(e["id"])
+    return {"ok": True, "id": gid, "ids": ids, "gruppe": gruppe,
+            "text": f"In {n} einzelne Geräte aufgeteilt – sie stehen zusammen in der Gruppe „{sp['gruppen'][gruppe]['name']}“."}
+
+
+def zusammenfassen(sp: dict[str, Any], gid: str, zeit: str) -> dict[str, Any]:
+    """Macht das Aufteilen rückgängig: Alle noch vorhandenen Teile werden wieder ein Eintrag. Teil 1 bleibt mit seinen
+    Angaben, die Preise werden addiert, Dokumente der anderen Teile kommen dazu, ihre Seriennummern in die Notiz."""
+    e = sp["geraete"].get(gid)
+    if e is None:
+        return {"ok": False, "fehler": "Das Gerät gibt es nicht mehr."}
+    if not e["teil_aus"]:
+        return {"ok": False, "fehler": "Das Gerät stammt nicht aus einer aufgeteilten Packung."}
+    teile = sorted((x for x in sp["geraete"].values() if x["teil_aus"] == e["teil_aus"]), key=lambda x: x["teil"])
+    erst = sp["geraete"].get(e["teil_aus"])
+    if erst is None or erst["teil_aus"] != e["teil_aus"]:
+        erst = teile[0]
+    rest = [x for x in teile if x["id"] != erst["id"]]
+    n, packung = len(teile), erst["teil_packung"] or 1
+    komplett = n == erst["teil_von"] and n % packung == 0
+    preise = [x["kaufpreis"] for x in teile if x["kaufpreis"] is not None]
+    for x in rest:
+        for d in x["dokumente"]:
+            if all(y["paperless_id"] != d["paperless_id"] for y in erst["dokumente"]) and len(erst["dokumente"]) < MAX_DOKUMENTE:
+                erst["dokumente"].append(d)
+        erst["doks"] = list(dict.fromkeys([*erst["doks"], *x["doks"]]))[:20]
+    nummern = [x["seriennummer"] for x in rest if x["seriennummer"]]
+    if nummern:
+        erst["notiz"] = mehrzeilig("\n".join(t for t in (erst["notiz"], "Weitere Seriennummern: " + ", ".join(nummern)) if t))
+    erst.update(menge=n // packung if komplett else n, packung=packung if komplett else 1, teil=0, teil_von=0,
+                teil_packung=0, teil_aus="", kaufpreis=round(sum(preise), 2) if preise else None, geaendert=zeit)
+    gruppen = {x["gruppe"] for x in teile}
+    for x in rest:
+        del sp["geraete"][x["id"]]
+    _gruppen_pruefen(sp, gruppen)
+    return {"ok": True, "id": erst["id"], "text": f"{n} Teile sind wieder ein Eintrag."}
 
 
 def gruppen_auswerten(sp: dict[str, Any], liste: list[dict[str, Any]]) -> list[dict[str, Any]]:
@@ -1150,8 +1240,8 @@ def auswerten(sp: dict[str, Any], ha: list[dict[str, Any]], netz: dict[str, dict
     for e in sp["geraete"].values():
         x = {**e, "zustand_text": "ausgemustert" if e["archiviert"] else ZUSTAENDE[e["zustand"]],
              "quelle_text": QUELLEN[e["quelle"]], "garantie": garantie(e, heute), "in_ha": e["ha_id"] in nach_ha,
-             "gid": garantie_id(e), "stueck": e["menge"] * e["packung"], 
-             "anzeige": (e["titel_auto"] and titel_auto(e)) or ohne_packung(e["name"], e["packung"])}
+             "gid": garantie_id(e), "stueck": e["menge"] * e["packung"], "anzeige": _anzeige(e),
+             "teil_text": f"Teil {e['teil']} von {e['teil_von']}" if e["teil_von"] else ""}
         x["firmware_ha"] = (nach_ha.get(e["ha_id"]) or {}).get("firmware") or ""
         arten = {d["art"] for d in e["dokumente"]}
         x["fehlt"] = [t for t, da in (

@@ -23,7 +23,7 @@
     },
     "geraet": {
       "name": "Gerät speichern",
-      "description": "Gerät anlegen oder ändern, ausmustern, zurückholen oder löschen.",
+      "description": "Gerät anlegen oder ändern, ausmustern, zurückholen oder löschen; aufteilen macht aus einem Eintrag mit mehreren Stück einzelne Geräte in einer Gruppe, zusammenfassen nimmt das zurück.",
       "fields": {
         "id": {
           "name": "Kennung",
