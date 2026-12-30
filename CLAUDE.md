@@ -130,7 +130,8 @@
   - Karte: Knöpfe „Aufteilen“ (nur bei `stueck > 1`) und „Wieder zusammenfassen“ (nur bei `teil_text`) in `_detailsHtml`,
     beide mit Rückfrage an Ort und Stelle über `_frage` (`teil:<id>`, `zus:<id>`), ausgeführt über `_a_geraet`; nach dem
     Aufteilen ist die Gruppe offen. Hilfe: „Packung aufteilen“ in „Wichtig zu wissen“.
-- Auswahllisten von A bis Z (ab 2.16.0, Wunsch vom 30.12.2026: „alle Pull-Down-Felder alphabetisch von A bis Z“): Jede
+- Auswahllisten von A bis Z (ab 2.16.0, Wunsch vom 30.12.2026: „alle Pull-Down-Felder alphabetisch von A bis Z“; am selben
+  Tag als Regel für ALLE peBs-Karten festgelegt – diese Karte ist das Vorbild, die Helfer für andere Karten von hier nehmen): Jede
   Auswahlliste der Karte ist sortiert – `<select>` über `azPaare` (leerer Wert „nicht ändern“ bleibt oben), `<datalist>`
   und Listen mit Suche über `az` bzw. `azVergleich` (deutsch, Groß/klein egal, Umlaute beim Grundbuchstaben, Zahlen
   nach Wert). `auswerten` liefert `bereiche`, `kategorien`, `standorte` und `gruppen` schon sortiert (`logik.az`); die
