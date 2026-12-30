@@ -155,6 +155,42 @@ mehrere:
           options:
           - heraus
           - loeschen
+    hersteller:
+      selector:
+        text:
+    modell:
+      selector:
+        text:
+    artikelnummer:
+      selector:
+        text:
+    inbetrieb:
+      selector:
+        text:
+    haendler:
+      selector:
+        text:
+    bestellnummer:
+      selector:
+        text:
+    kaufdatum:
+      selector:
+        text:
+    garantie_monate:
+      selector:
+        text:
+    garantie_art:
+      selector:
+        text:
+    garantie_start:
+      selector:
+        text:
+    handbuch_url:
+      selector:
+        text:
+    firmware:
+      selector:
+        text:
 gruppe:
   fields:
     aktion:

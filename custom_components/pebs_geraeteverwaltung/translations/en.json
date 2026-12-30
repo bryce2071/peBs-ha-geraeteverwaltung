@@ -161,7 +161,7 @@
     },
     "mehrere": {
       "name": "Change several devices",
-      "description": "Set area, device category, location, person, status or group for several devices at once, take them out of their groups or delete them. Only given fields change.",
+      "description": "Set almost all form fields (area, category, location, person, manufacturer, model, part number, purchase and warranty data, status, title, group) for several devices at once, take them out of their groups or delete them. Only given fields change; on an error nothing changes.",
       "fields": {
         "ids": {
           "name": "Devices",
@@ -198,6 +198,54 @@
         "aktion": {
           "name": "Action",
           "description": "heraus takes the devices out of their groups, loeschen deletes them. Without it the fields are set."
+        },
+        "hersteller": {
+          "name": "Manufacturer",
+          "description": "Manufacturer."
+        },
+        "modell": {
+          "name": "Model",
+          "description": "Model."
+        },
+        "artikelnummer": {
+          "name": "Part number",
+          "description": "Manufacturer part number."
+        },
+        "inbetrieb": {
+          "name": "In use since",
+          "description": "Date."
+        },
+        "haendler": {
+          "name": "Supplier",
+          "description": "Shop or supplier."
+        },
+        "bestellnummer": {
+          "name": "Order number",
+          "description": "Order number."
+        },
+        "kaufdatum": {
+          "name": "Purchase date",
+          "description": "Day of purchase."
+        },
+        "garantie_monate": {
+          "name": "Warranty period",
+          "description": "Months."
+        },
+        "garantie_art": {
+          "name": "Warranty type",
+          "description": "garantie, gewaehrleistung, haendler or verlaengert."
+        },
+        "garantie_start": {
+          "name": "Warranty start",
+          "description": "Empty = purchase date."
+        },
+        "handbuch_url": {
+          "name": "Manual link",
+          "description": "http(s) address."
+        },
+        "firmware": {
+          "name": "Software version",
+          "description": "Software version."
         }
       }
     },

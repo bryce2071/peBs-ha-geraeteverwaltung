@@ -361,3 +361,26 @@ def test_auswahllisten_von_a_bis_z():
     assert erg["standorte"] == ["abstellraum", "Keller", "Öltank"]
     b = erg["bereiche"]
     assert b.index("Aquarium") < b.index("aquarium 2") < b.index("E-Auto & Wallbox") and b.index("Überdachung") < b.index("Werkzeug & Garten") < b.index("Zelt")
+
+
+def test_mehrere_fast_alle_felder_und_nichts_bei_fehler():
+    sp = L.speicher_sauber({})
+    a = L.geraet_setzen(sp, {"name": "Mustersensor, 3er-Pack", "kaufdatum": "2025-04-01"}, ZEIT)["id"]
+    b = L.geraet_setzen(sp, {"name": "Zweiter Sensor", "seriennummer": "MU-9"}, ZEIT)["id"]
+    g = sp["geraete"]
+    r = L.mehrere_setzen(sp, {"ids": [a, b], "hersteller": "Muster", "modell": "MS 5", "artikelnummer": "A-77",
+                              "kategorie": "Kontaktsensor", "haendler": "Musterhandel", "bestellnummer": "000-123",
+                              "garantie_monate": "24", "garantie_art": "gewaehrleistung", "titel_auto": "ja",
+                              "handbuch_url": "example.org/ms5.pdf", "inbetrieb": "02.04.2025"}, ZEIT)
+    assert r["ok"] and r["anzahl"] == 2
+    for i in (a, b):
+        assert (g[i]["hersteller"], g[i]["modell"], g[i]["artikelnummer"], g[i]["haendler"]) == ("Muster", "MS 5", "A-77", "Musterhandel")
+        assert (g[i]["garantie_monate"], g[i]["garantie_art"], g[i]["inbetrieb"]) == (24, "gewaehrleistung", "2025-04-02")
+        assert g[i]["handbuch_url"] == "https://example.org/ms5.pdf" and g[i]["titel_auto"]
+    assert g[b]["seriennummer"] == "MU-9" and g[a]["name"] == "Mustersensor, 3er-Pack"  # Einzelnes bleibt
+    assert {x["anzeige"] for x in L.auswerten(sp, [], {}, HEUTE)["geraete"]} == {"Kontaktsensor Muster MS 5"}
+    # ein Fehler bei einem Gerät (Garantiestart vor seinem Kaufdatum): bei keinem ändert sich etwas
+    f = L.mehrere_setzen(sp, {"ids": [b, a], "garantie_start": "2025-01-01", "modell": "MS 6"}, ZEIT)
+    assert not f["ok"] and "Nichts geändert" in f["fehler"] and g[b]["modell"] == "MS 5" and g[b]["garantie_start"] is None
+    assert not L.mehrere_setzen(sp, {"ids": [a, b], "garantie_monate": "viele"}, ZEIT)["ok"]
+    assert not L.mehrere_setzen(sp, {"ids": [a], "name": "X", "seriennummer": "Y", "kaufpreis": 5}, ZEIT)["ok"]  # nicht für mehrere

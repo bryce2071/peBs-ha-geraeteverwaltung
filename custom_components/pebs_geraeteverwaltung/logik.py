@@ -562,6 +562,13 @@ def geraet_setzen(sp: dict[str, Any], d: dict[str, Any], zeit: str, quelle: str 
     return {"ok": True, "id": e["id"], "neu": alt is None, "text": "Gespeichert."}
 
 
+# Felder, die sich für mehrere Geräte auf einmal setzen lassen (ab 2.18.0 fast alle des Formulars). Nicht dabei, weil
+# sie zu einem einzelnen Stück gehören: Name, Seriennummer, Preis, Anzahl, IP- und MAC-Adresse, Garantiefall, Notiz.
+MEHRERE_FELDER = ("bereich", "kategorie", "standort", "person", "hersteller", "modell", "artikelnummer", "inbetrieb",
+                  "haendler", "bestellnummer", "kaufdatum", "garantie_monate", "garantie_art", "garantie_start",
+                  "handbuch_url", "firmware", "titel_auto")
+
+
 def mehrere_setzen(sp: dict[str, Any], d: dict[str, Any], zeit: str) -> dict[str, Any]:
     """Bereich, Gerätekategorie, Standort, Person und Zustand für mehrere Geräte auf einmal. Nur übergebene Felder ändern
     sich; Zustand „ausgemustert“ nimmt die Geräte aus der Liste, jeder andere holt sie zurück. ``gruppe`` (Kennung oder
@@ -587,10 +594,10 @@ def mehrere_setzen(sp: dict[str, Any], d: dict[str, Any], zeit: str) -> dict[str
                 + r["text"].removeprefix("Herausgenommen.")}
     if aktion:
         return {"ok": False, "fehler": f"Unbekannte Aktion „{aktion}“."}
-    werte = {k: d[k] for k in ("bereich", "kategorie", "standort", "person", "titel_auto") if k in d}
+    werte = {k: d[k] for k in MEHRERE_FELDER if k in d}
     zustand, gruppe = txt(d.get("zustand"), 20), txt(d.get("gruppe"))
     if not werte and not zustand and not gruppe:
-        return {"ok": False, "fehler": "Bitte Bereich, Gerätekategorie, Standort, Person, Zustand, Überschrift oder Gruppe wählen."}
+        return {"ok": False, "fehler": "Bitte mindestens ein Feld ausfüllen oder eine Gruppe wählen."}
     if zustand and zustand != "ausgemustert" and zustand not in ZUSTAENDE:
         return {"ok": False, "fehler": f"Unbekannter Zustand „{zustand}“."}
     gid = gruppe if gruppe in sp["gruppen"] else next(
@@ -601,19 +608,21 @@ def mehrere_setzen(sp: dict[str, Any], d: dict[str, Any], zeit: str) -> dict[str
         return {"ok": False, "fehler": "Zu viele Gruppen."}
     n = 0
     vorher = {i: sp["geraete"][i]["gruppe"] for i in ids}
-    for i in ids:
+    neu: dict[str, dict[str, Any]] = {}
+    for i in ids:  # erst alles prüfen, dann eintragen
         alt = sp["geraete"][i]
         e = dict(alt)
-        _uebernehmen(e, werte)
+        if fehler := _uebernehmen(e, werte):
+            return {"ok": False, "fehler": f"„{alt['name']}“: {fehler} Nichts geändert."}
         _name_nachziehen(e, titel_auto(alt))
         if zustand == "ausgemustert":
             e["archiviert"] = e["archiviert"] or zeit
         elif zustand:
             e["zustand"], e["archiviert"] = zustand, None
         if e != alt:
-            e["geaendert"] = zeit
-            sp["geraete"][i] = e
+            neu[i] = {**e, "geaendert": zeit}
             n += 1
+    sp["geraete"].update(neu)
     text = f"{n} {'Gerät' if n == 1 else 'Geräte'} geändert."
     if gruppe:
         r = gruppe_dienst(sp, {"aktion": "dazu", "id": gid, "ids": ids} if gid else {"name": gruppe, "ids": ids}, zeit)

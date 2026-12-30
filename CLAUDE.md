@@ -69,6 +69,14 @@
     (`_a_mehrAktion`). Die Rückfrage vor dem Löschen (`_frage === "mehrLoeschen"`) zeigt immer alle betroffenen Geräte,
     nie gekürzt (Regel des Nutzers: Er bestätigt nur, was er vollständig sieht). Leeren eines Felds für mehrere geht
     nicht – leer heißt „nicht ändern“.
+  - Ab 2.18.0 (Wunsch vom 30.12.2026: „die ganzen Formularfelder“ auch für mehrere bzw. eine ganze Gruppe vergeben und
+    den Namen automatisch erzeugen): `logik.MEHRERE_FELDER` – dazu Hersteller, Modell, Artikelnummer, In Betrieb seit,
+    Lieferant, Bestellnummer, Kaufdatum, Garantiedauer, Art der Garantie, Garantiestart, Link zum Handbuch,
+    Softwareversion. Bewusst nicht: Name von Hand, Seriennummer, Preis, Anzahl, IP/MAC, Garantiefall, Notiz (gehören
+    zu einem Stück). `mehrere_setzen` prüft erst alle Geräte (`_uebernehmen`) und trägt dann ein – ein Fehler bei einem
+    Gerät ändert keins. Karte: Felder über `feld()` in `_mehrHtml`, „Name / Überschrift“ = `titel_auto`; Knopf
+    „Alle Artikel ändern“ in der geöffneten Gruppe (`_a_mehrGruppe`) wählt ihre Artikel aus. Kommt ein Feld ins
+    Formular, das für mehrere Sinn hat, auch hier ergänzen.
 - Gruppen (ab 2.3.0): Käufe aus mehreren Artikeln soll der Nutzer als ein Teil sehen. Die Artikel bleiben eigene Geräte
   mit dem Feld `gruppe` (`u…`), Name in `gruppen`. Legt Claude Geräte an, die zusammen ein Teil ergeben, gleich als Gruppe:
   Dienst `geraet` mit `gruppe: "<Name>"` oder danach `gruppe` (`speichern` mit `name` und `ids`). Unabhängige Geräte aus

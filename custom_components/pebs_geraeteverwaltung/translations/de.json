@@ -161,7 +161,7 @@
     },
     "mehrere": {
       "name": "Mehrere Geräte ändern",
-      "description": "Bereich, Gerätekategorie, Standort, Person, Zustand oder Gruppe für mehrere Geräte auf einmal setzen, sie aus ihren Gruppen nehmen oder löschen. Nur angegebene Felder ändern sich.",
+      "description": "Fast alle Felder des Formulars (Bereich, Gerätekategorie, Standort, Person, Hersteller, Modell, Artikelnummer, Kauf- und Garantieangaben, Zustand, Überschrift, Gruppe) für mehrere Geräte auf einmal setzen, sie aus ihren Gruppen nehmen oder löschen. Nur angegebene Felder ändern sich; bei einem Fehler ändert sich nichts.",
       "fields": {
         "ids": {
           "name": "Geräte",
@@ -198,6 +198,54 @@
         "aktion": {
           "name": "Aktion",
           "description": "heraus nimmt die Geräte aus ihren Gruppen, loeschen löscht sie. Ohne Angabe werden die Felder gesetzt."
+        },
+        "hersteller": {
+          "name": "Hersteller",
+          "description": "Hersteller."
+        },
+        "modell": {
+          "name": "Modell",
+          "description": "Modell bzw. Typ."
+        },
+        "artikelnummer": {
+          "name": "Artikelnummer",
+          "description": "Artikelnummer des Herstellers."
+        },
+        "inbetrieb": {
+          "name": "In Betrieb seit",
+          "description": "Datum."
+        },
+        "haendler": {
+          "name": "Lieferant",
+          "description": "Händler bzw. Lieferant."
+        },
+        "bestellnummer": {
+          "name": "Bestellnummer",
+          "description": "Nummer der Bestellung."
+        },
+        "kaufdatum": {
+          "name": "Kaufdatum",
+          "description": "Tag des Kaufs."
+        },
+        "garantie_monate": {
+          "name": "Garantiedauer",
+          "description": "Dauer in Monaten."
+        },
+        "garantie_art": {
+          "name": "Art der Garantie",
+          "description": "garantie, gewaehrleistung, haendler oder verlaengert."
+        },
+        "garantie_start": {
+          "name": "Garantiestart",
+          "description": "Leer = Kaufdatum."
+        },
+        "handbuch_url": {
+          "name": "Link zum Handbuch",
+          "description": "Adresse mit http(s)."
+        },
+        "firmware": {
+          "name": "Softwareversion",
+          "description": "Softwarestand."
         }
       }
     },
