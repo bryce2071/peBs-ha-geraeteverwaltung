@@ -48,10 +48,37 @@
   Auswahl `KATEGORIEN` plus benutzte eigene Werte. Geraten (`kategorie_raten`) wird nur bei neuen Geräten.
 - Nach dem Speichern eines vorhandenen Geräts nicht hinterherspringen (ab 2.7.0, `_stelleHalten`): Der Nutzer arbeitet die
   Liste von oben nach unten durch, das nächste Gerät soll an dieser Stelle stehen.
-- Überschrift automatisch (ab 2.9.0, `titel_auto`): `anzeige` entsteht aus Kategorie, Hersteller, Modell und folgt jeder Änderung.
+- Überschrift automatisch (ab 2.9.0, `titel_auto`): `anzeige` entsteht aus Kategorie, Hersteller, Modell (ab 2.19.0: nach dem
+  Aufbau des Nutzers, siehe unten) und folgt jeder Änderung.
   `name` bleibt dabei stehen (Originaltitel für die Bestellliste, „K1 Partyraum Fenster“ …) und wird nur mitgezogen, wenn er
   selbst bloß die alte Vorgabe war. An bei von Hand neu angelegten Geräten, sonst aus – nie von selbst einschalten.
   Die Anzahl steht nie im Namen, die Karte setzt sie davor.
+- Eigene Nummer, Einsatzzweck, Aufbau der Überschrift, Name beim Import (ab 2.19.0, Wunsch vom 30.12.2026):
+  - Felder `eigene_nr` („Eigene Nummer“, z. B. „S12“ – schreibt der Nutzer mit Edding aufs Gerät) und `zweck`
+    („Einsatzzweck“, z. B. „Aquarium Heizstab“, ändert er laufend; Auswahl `zwecke` aus `auswerten`, auch im Dienst
+    `mehrere` und unter „Mehrere ändern“). Beim Aufteilen bleibt `eigene_nr` bei Teil 1.
+  - Aufbau der Überschrift: Einstellung `titel_muster` (zentral, Dienst `einstellungen`, nur Administratoren) – freier Text
+    mit Variablen `{Bezeichnung}` aus `const.TITEL_FELDER` (Bereich, Gerätekategorie, Standort, Hersteller, Modell, Eigene
+    Nummer, Einsatzzweck, Seriennummer, Artikelnummer, Für, Name beim Import; Groß/klein egal, auch die Kennung geht).
+    Standard `TITEL_STANDARD` = wie vor 2.19.0. `logik.titel_auto(e, muster)`: leere Variablen fallen weg
+    (`titel_aufraeumen`: keine doppelten Leerzeichen, leeren Klammern, verwaisten Trennzeichen), Hersteller entfällt, wenn
+    das Modell schon damit beginnt und im Aufbau steht. `titel_muster_pruefen`: unbekannte Variable, offene Klammer oder
+    gar keine Variable → Fehler; leer → Standard. `einstellungen_setzen` zieht nach einem neuen Aufbau `name` der Geräte
+    mit, deren Name nur die alte Vorgabe war. Der Haken je Gerät (`titel_auto`) bleibt – nie von selbst einschalten.
+  - Karte: `pebsTitel` und `titelFehler` (oben bei `azPaare`) sind dieselbe Regel wie in `logik` – immer beide ändern;
+    `tests/test_paket.py` vergleicht sie mit node. `_musterZeile(ort)` (unter dem Haken im Formular und in den
+    Einstellungen) zeigt den Aufbau und öffnet `_musterHtml`: Feld `data-muster`, Variablen als Knöpfe von A bis Z
+    (`_a_musterVar` setzt an die Schreibmarke), Vorschau am Gerät im Formular (`_musterVorschau`, ohne Neuzeichnen),
+    „Aufbau speichern“ (`_a_musterSpeichern`), „Standard einsetzen“. Zustand `_musterAuf = { ort, text }`.
+    Keine geschweiften Klammern in `translations/*.json` (Home Assistant liest sie als Platzhalter).
+  - `name_import` („Name beim Import“): wird beim Anlegen aus Vorschlag, Dokument oder Garantieliste gesetzt
+    (`geraet_setzen` mit `quelle != "hand"`, `garantie_speichern`, beim Verknüpfen eines Vorschlags, wenn leer) und
+    ändert sich danach nie von selbst; `ergaenzen` fasst ihn nicht an. Im Formular immer sichtbar und schreibgeschützt
+    (Wunsch: „immer in einem Feld stehen“), aufgeklappt unter „Gerät“. Korrigieren geht nur über den Dienst `geraet`.
+    Einmaliges Nachtragen für ältere Geräte: `import_nachtragen` (Merker `import_nachgetragen`, in `kern._lesen`) – aus
+    Home Assistant der Name von dort, sonst der gespeicherte Name; von Hand angelegte bleiben leer.
+  - Die Karte verträgt eine ältere Integration (zwischen Installation und Neustart): ohne `titel_felder` in den Daten
+    gibt es keinen Knopf „Aufbau ändern …“, die neuen Felder speichert erst die neue Integration.
 - Packungen (ab 2.6.0): `menge` = gekaufte Packungen (wie Bestellung und Rechnung), `packung` = Stück je Packung. `name` bleibt
   der Originaltitel (Zuordnung zur Bestellliste); gezeigt werden `stueck` und `anzeige` aus `auswerten`. Erkannt wird nur bei
   neuen Geräten und einmalig beim Update (`packung_erkannt`), nie über Eingetragenes hinweg.

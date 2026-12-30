@@ -2,10 +2,17 @@
 
 Home-Assistant-Integration mit Karte: alle Geräte im Haus an einer Stelle.
 
-- **Je Gerät:** Name, Bereich, Gerätekategorie (Auswahl mit Suche, erweiterbar), Standort, Hersteller, Modell, Serien- und Artikelnummer, Zustand, Anzahl,
+- **Je Gerät:** Name, Bereich, Gerätekategorie (Auswahl mit Suche, erweiterbar), Standort, Hersteller, Modell, eigene Nummer, Einsatzzweck, Serien- und Artikelnummer, Zustand, Anzahl,
   Einzel- und Gesamtpreis, Kaufdatum, Lieferant, Garantie, Link zum Handbuch, Bedienoberfläche, IP- und MAC-Adresse, Softwareversion, Notiz,
   beliebige weitere Angaben und Dokumente aus Paperless-ngx.
-- **Überschrift automatisch:** Haken je Gerät – die Überschrift folgt Gerätekategorie, Hersteller und Modell. Der eigene Name bleibt gespeichert.
+- **Überschrift automatisch:** Haken je Gerät – die Überschrift folgt einem frei festgelegten Aufbau aus Variablen, z. B.
+  `{Gerätekategorie} {Hersteller} {Modell} - {Eigene Nummer} {Einsatzzweck}` (Standard: Gerätekategorie, Hersteller, Modell).
+  Der Aufbau wird zentral gespeichert („Aufbau ändern …“ unter dem Haken oder in den Einstellungen, mit Vorschau) und gilt
+  sofort für alle Geräte mit dem Haken. Der eigene Name bleibt gespeichert.
+- **Eigene Nummer und Einsatzzweck:** eigene Nummerierung (z. B. „S12“, wie sie auf dem Gerät steht) und wofür das Gerät
+  gerade benutzt wird – beide auch als Variablen für die Überschrift.
+- **Name beim Import:** Der Name, mit dem ein Gerät aus Home Assistant, einem Dokument oder der Garantieliste hereinkam,
+  steht immer in einem eigenen, schreibgeschützten Feld.
 - **Packungen:** „Stück je Packung“ (aus dem Titel erkannt, z. B. „3er-Pack“) – die Liste zeigt die Stückzahl, dazu den Stückpreis.
 - **Packung aufteilen:** Ein Eintrag mit mehreren Stück wird auf Knopfdruck zu einzelnen Geräten in einer Gruppe (Preis
   verteilt, Angaben und Dokumente kopiert) – und mit „Wieder zusammenfassen“ zurück. Dienst `geraet`, `aktion: aufteilen`.

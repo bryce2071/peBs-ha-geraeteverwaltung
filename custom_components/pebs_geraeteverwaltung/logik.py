@@ -29,6 +29,7 @@ from .const import (
     MAX_GRUPPEN,
     MAX_MENGE,
     MAX_MONATE,
+    MAX_MUSTER,
     MAX_NOTIZ,
     MAX_TEXT,
     MAX_VERWORFEN,
@@ -36,6 +37,8 @@ from .const import (
     PARAM,
     QUELLEN,
     SPEICHER_VERSION,
+    TITEL_FELDER,
+    TITEL_STANDARD,
     ZUSTAENDE,
 )
 
@@ -293,22 +296,79 @@ def ohne_packung(name: str, packung: int) -> str:
     return t.strip(" ,;-–—|·/") or name
 
 
-def titel_auto(e: dict[str, Any]) -> str:
-    """Überschrift aus Gerätekategorie, Hersteller und Modell (die Karte setzt die Anzahl davor)."""
+# Aufbau der Überschrift (ab 2.19.0): freier Text mit Variablen wie „{Gerätekategorie}“ – dieselbe Regel steht in der
+# Karte (``pebsTitel``), beide müssen gleich bleiben.
+_TITEL_VAR = re.compile(r"\{([^{}]*)\}")
+_TITEL_KEY = {**{n.casefold(): k for k, n in TITEL_FELDER.items()}, **{k: k for k in TITEL_FELDER}}
+_TRENNER = frozenset("-–—|·/,;:+&")
+
+
+def _titel_key(name: str) -> str | None:
+    return _TITEL_KEY.get(" ".join(name.split()).casefold())
+
+
+def _nur_trenner(wort: str) -> bool:
+    return all(c in _TRENNER for c in wort)
+
+
+def titel_aufraeumen(text: str) -> str:
+    """Leere Variablen hinterlassen nichts: keine doppelten Leerzeichen, leeren Klammern oder verwaisten Trennzeichen."""
+    aus: list[str] = []
+    for wort in re.sub(r"\(\s*\)|\[\s*\]", " ", text).split():
+        if _nur_trenner(wort):
+            if not aus or _nur_trenner(aus[-1]):
+                continue
+            aus[-1] = aus[-1].rstrip(",;") or aus[-1]  # „Flur, - S3“ → „Flur - S3“
+        aus.append(wort)
+    while aus and _nur_trenner(aus[-1]):
+        aus.pop()
+    return txt(" ".join(aus).strip(" ,;:"))
+
+
+def titel_muster_pruefen(wert: Any) -> tuple[str, str]:
+    """Aufbau prüfen. Antwort: (Aufbau, Fehlertext). Leer heißt Standard."""
+    muster = txt(wert, MAX_MUSTER)
+    if not muster:
+        return TITEL_STANDARD, ""
+    namen = _TITEL_VAR.findall(muster)
+    fremd = [n for n in namen if _titel_key(n) is None]
+    if fremd:
+        return "", f"Aufbau der Überschrift: „{{{fremd[0]}}}“ gibt es nicht. Möglich: {', '.join(TITEL_FELDER.values())}."
+    if re.search(r"[{}]", _TITEL_VAR.sub("", muster)):
+        return "", "Aufbau der Überschrift: eine geschweifte Klammer ist nicht geschlossen."
+    if not namen:
+        return "", "Aufbau der Überschrift: bitte mindestens eine Variable einsetzen, sonst hießen alle Geräte gleich."
+    return muster, ""
+
+
+def titel_auto(e: dict[str, Any], muster: str = TITEL_STANDARD) -> str:
+    """Überschrift nach dem Aufbau des Nutzers (die Karte setzt die Anzahl davor). Beginnt das Modell schon mit dem
+    Hersteller und stehen beide im Aufbau, steht der Hersteller nicht doppelt."""
     h, m = e["hersteller"], e["modell"]
-    if m and m.casefold().startswith(h.casefold()):
-        h = ""
-    return txt(" ".join(t for t in (e["kategorie"], h, m) if t))
+    doppelt = bool(h) and m.casefold().startswith(h.casefold()) and any(
+        _titel_key(n) == "modell" for n in _TITEL_VAR.findall(muster))
+
+    def wert(treffer: re.Match[str]) -> str:
+        k = _titel_key(treffer[1])
+        return "" if k is None or (k == "hersteller" and doppelt) else str(e.get(k) or "")
+
+    return titel_aufraeumen(_TITEL_VAR.sub(wert, muster))
 
 
-def _name_nachziehen(e: dict[str, Any], vorher: str) -> None:
+def muster_von(sp: dict[str, Any]) -> str:
+    return sp["einstellungen"]["titel_muster"]
+
+
+def _name_nachziehen(e: dict[str, Any], vorher: str, muster: str = TITEL_STANDARD) -> None:
     """Besteht der gespeicherte Name selbst nur aus der Vorgabe, geht er mit. Ein eigener Name oder Originaltitel bleibt."""
     if e["titel_auto"] and vorher and e["name"] == vorher:
-        e["name"] = titel_auto(e) or e["name"]
+        e["name"] = titel_auto(e, muster) or e["name"]
 
 
 _TEXTE = {"name": MAX_TEXT, "hersteller": 80, "modell": 120, "artikelnummer": 80, "seriennummer": 80, "bereich": 60, "kategorie": 60,
           "standort": 80, "haendler": 100, "bestellnummer": 80, "netzname": 80, "firmware": 60, "person": 60,
+          "eigene_nr": 30, "zweck": 80,  # ab 2.19.0: eigene Nummerierung (z. B. „S12“, steht mit Edding auf dem Gerät) und Einsatzzweck
+          "name_import": MAX_TEXT,  # ab 2.19.0: Name, mit dem das Gerät hereinkam – ändert sich danach nicht mehr von selbst
           "ip": 80, "mac": 40}  # IP- und MAC-Adresse sind freie Felder: keine Prüfung, keine Abfragen (Wunsch des Nutzers)
 _DATEN = {"kaufdatum": "Kaufdatum", "inbetrieb": "In Betrieb seit", "garantie_start": "Garantiestart",
           "garantie_bis": "Garantie bis"}
@@ -317,7 +377,45 @@ _URLS = {"handbuch_url": "Link zum Handbuch", "web_url": "Bedienoberfläche"}
 
 def einstellungen_sauber(roh: Any) -> dict[str, Any]:
     r = roh if isinstance(roh, dict) else {}
-    return {"nur_admins": bool(r.get("nur_admins", False)), "aus_ha": bool(r.get("aus_ha", True))}
+    muster, fehler = titel_muster_pruefen(r.get("titel_muster"))
+    return {"nur_admins": bool(r.get("nur_admins", False)), "aus_ha": bool(r.get("aus_ha", True)),
+            "titel_muster": TITEL_STANDARD if fehler else muster}
+
+
+def einstellungen_setzen(sp: dict[str, Any], d: dict[str, Any]) -> dict[str, Any]:
+    """Einstellungen speichern. Ein neuer Aufbau der Überschrift gilt sofort für alle Geräte mit „Überschrift automatisch“;
+    war ihr gespeicherter Name nur die alte Vorgabe, geht er mit."""
+    alt = muster_von(sp)
+    neu = {**sp["einstellungen"], **{k: d[k] for k in ("nur_admins", "aus_ha") if k in d}}
+    if "titel_muster" in d:
+        muster, fehler = titel_muster_pruefen(d["titel_muster"])
+        if fehler:
+            return {"ok": False, "fehler": fehler}
+        neu["titel_muster"] = muster
+    sp["einstellungen"] = einstellungen_sauber(neu)
+    if muster_von(sp) == alt:
+        return {"ok": True, "text": "Gespeichert."}
+    auto = [e for e in sp["geraete"].values() if e["titel_auto"]]
+    for e in auto:
+        _name_nachziehen(e, titel_auto(e, alt), muster_von(sp))
+    n = len(auto)
+    return {"ok": True, "anzahl": n, "text": "Aufbau gespeichert. " + (
+        "Noch hat kein Gerät den Haken „Überschrift automatisch aktualisieren“." if not n else
+        f"{n} {'Gerät heißt' if n == 1 else 'Geräte heißen'} jetzt danach.")}
+
+
+def import_nachtragen(sp: dict[str, Any], ha: list[dict[str, Any]]) -> bool:
+    """Einmalig nach dem Update auf 2.19.0: „Name beim Import“ für die vorhandenen Geräte. Bei Geräten aus Home Assistant
+    der Name von dort, sonst der gespeicherte Name (der Originaltitel, wenn er nicht von Hand geändert wurde).
+    Von Hand angelegte Geräte haben keinen."""
+    if sp["import_nachgetragen"]:
+        return False
+    nach_ha = {g["ha_id"]: g.get("name") or "" for g in ha}
+    for e in sp["geraete"].values():
+        if not e["name_import"] and e["quelle"] != "hand":
+            e["name_import"] = txt((e["quelle"] == "ha" and nach_ha.get(e["ha_id"])) or e["name"])
+    sp["import_nachgetragen"] = True
+    return True
 
 
 def dokument_sauber(roh: Any) -> dict[str, Any] | None:
@@ -459,6 +557,7 @@ def speicher_sauber(roh: Any) -> dict[str, Any]:
     return {"version": SPEICHER_VERSION, "geraete": geraete, "verworfen": verworfen, "gruppen": gruppen,
             "gruppen_nicht": list(dict.fromkeys(nicht))[-MAX_EINTRAEGE:],
             "garantie_uebernommen": txt(r.get("garantie_uebernommen"), 40), "packung_erkannt": True,
+            "import_nachgetragen": r.get("import_nachgetragen") is True,
             "erkannt": _erkannt_sauber(r.get("erkannt")),
             "einstellungen": einstellungen_sauber(r.get("einstellungen"))}
 
@@ -548,7 +647,9 @@ def geraet_setzen(sp: dict[str, Any], d: dict[str, Any], zeit: str, quelle: str 
     if fehler := _uebernehmen(e, d):
         return {"ok": False, "fehler": fehler}
     if alt:
-        _name_nachziehen(e, titel_auto(alt))
+        _name_nachziehen(e, titel_auto(alt, muster_von(sp)), muster_von(sp))
+    elif quelle != "hand" and not e["name_import"]:  # Vorschlag, Dokument: so hieß es beim Hereinkommen
+        e["name_import"] = e["name"]
     if alt is None and leer(d.get("packung")):  # von Hand Eingetragenes geht vor
         e["packung"] = packung_lesen(e["name"])
     if alt is None:
@@ -566,7 +667,7 @@ def geraet_setzen(sp: dict[str, Any], d: dict[str, Any], zeit: str, quelle: str 
 # sie zu einem einzelnen Stück gehören: Name, Seriennummer, Preis, Anzahl, IP- und MAC-Adresse, Garantiefall, Notiz.
 MEHRERE_FELDER = ("bereich", "kategorie", "standort", "person", "hersteller", "modell", "artikelnummer", "inbetrieb",
                   "haendler", "bestellnummer", "kaufdatum", "garantie_monate", "garantie_art", "garantie_start",
-                  "handbuch_url", "firmware", "titel_auto")
+                  "handbuch_url", "firmware", "zweck", "titel_auto")
 
 
 def mehrere_setzen(sp: dict[str, Any], d: dict[str, Any], zeit: str) -> dict[str, Any]:
@@ -614,7 +715,7 @@ def mehrere_setzen(sp: dict[str, Any], d: dict[str, Any], zeit: str) -> dict[str
         e = dict(alt)
         if fehler := _uebernehmen(e, werte):
             return {"ok": False, "fehler": f"„{alt['name']}“: {fehler} Nichts geändert."}
-        _name_nachziehen(e, titel_auto(alt))
+        _name_nachziehen(e, titel_auto(alt, muster_von(sp)), muster_von(sp))
         if zustand == "ausgemustert":
             e["archiviert"] = e["archiviert"] or zeit
         elif zustand:
@@ -779,9 +880,9 @@ def gruppe_dienst(sp: dict[str, Any], d: dict[str, Any], zeit: str) -> dict[str,
 
 # ---------------------------------------------------------------- Aufteilen: aus einer Packung werden einzelne Geräte
 
-def _anzeige(e: dict[str, Any]) -> str:
+def _anzeige(e: dict[str, Any], muster: str = TITEL_STANDARD) -> str:
     """Überschrift ohne Anzahl. Bei einem Teil aus einer aufgeteilten Packung zählt deren Packungsangabe."""
-    return (e["titel_auto"] and titel_auto(e)) or ohne_packung(e["name"], e["teil_packung"] if e["teil_von"] else e["packung"])
+    return (e["titel_auto"] and titel_auto(e, muster)) or ohne_packung(e["name"], e["teil_packung"] if e["teil_von"] else e["packung"])
 
 
 def aufteilen(sp: dict[str, Any], gid: str, zeit: str) -> dict[str, Any]:
@@ -804,7 +905,7 @@ def aufteilen(sp: dict[str, Any], gid: str, zeit: str) -> dict[str, Any]:
     if not gruppe and len(sp["gruppen"]) >= MAX_GRUPPEN:
         return {"ok": False, "fehler": "Zu viele Gruppen."}
     if not gruppe:
-        gruppe = _neue_gruppe(sp, _anzeige(alt) or alt["name"], zeit)
+        gruppe = _neue_gruppe(sp, _anzeige(alt, muster_von(sp)) or alt["name"], zeit)
     cent = None if alt["kaufpreis"] is None else round(alt["kaufpreis"] * 100)
     ids = []
     for nr in range(1, n + 1):
@@ -812,7 +913,7 @@ def aufteilen(sp: dict[str, Any], gid: str, zeit: str) -> dict[str, Any]:
         e.update(menge=1, packung=1, teil=nr, teil_von=n, teil_packung=alt["packung"], teil_aus=gid, gruppe=gruppe,
                  geaendert=zeit, kaufpreis=None if cent is None else (cent // n + (1 if nr <= cent % n else 0)) / 100)
         if nr > 1:  # was nur zu einem einzelnen Stück gehört, bleibt bei Teil 1
-            e.update(id=neue_id(sp["geraete"]), seriennummer="", ip="", mac="", netzname="", ha_id="", garantie_id="",
+            e.update(id=neue_id(sp["geraete"]), seriennummer="", eigene_nr="", ip="", mac="", netzname="", ha_id="", garantie_id="",
                      fall=None, angelegt=zeit)
         sp["geraete"][e["id"]] = e
         ids.append(e["id"])
@@ -912,7 +1013,7 @@ def ergaenzen(e: dict[str, Any], werte: dict[str, Any]) -> list[str]:
     """Nur leere Felder füllen – was der Nutzer eingetragen hat, bleibt."""
     neu = []
     for k, w in werte.items():
-        if k in e and k not in ("id", "name", "weitere", "dokumente", "doks", "quelle", "fall", "kauf_quelle", "gruppe") and leer(e[k]) and not leer(w):
+        if k in e and k not in ("id", "name", "name_import", "eigene_nr", "weitere", "dokumente", "doks", "quelle", "fall", "kauf_quelle", "gruppe") and leer(e[k]) and not leer(w):
             probe = {**e, k: w}
             if not _uebernehmen(probe, {k: w}):
                 e[k] = probe[k]
@@ -1150,6 +1251,7 @@ def vorschlag_entscheiden(sp: dict[str, Any], vorschlaege: list[dict[str, Any]],
         w = gefunden[0]["werte"]
         ergaenzen(e, w)
         e["ha_id"] = w.get("ha_id") or e["ha_id"]  # die Verknüpfung gilt immer, sonst käme der Vorschlag wieder
+        e["name_import"] = e["name_import"] or txt(w.get("name"))
         e["geaendert"] = zeit
         return {"ok": True, "id": zu, "text": f"Mit „{e['name']}“ verknüpft."}
     ids = []
@@ -1254,6 +1356,7 @@ def garantie_speichern(sp: dict[str, Any], d: dict[str, Any], zeit: str) -> dict
         if alt is None:
             e["kategorie"] = kategorie_raten(e["name"], e["modell"])
             e["packung"] = packung_lesen(e["name"])
+            e["name_import"] = txt(e["name"])
         if "belege" in x:
             belege = [{**b, "art": "rechnung"} for b in x["belege"] or [] if isinstance(b, dict)]
             ids = {b.get("paperless_id") for b in belege}
@@ -1287,7 +1390,7 @@ def auswerten(sp: dict[str, Any], ha: list[dict[str, Any]], netz: dict[str, dict
     for e in sp["geraete"].values():
         x = {**e, "zustand_text": "ausgemustert" if e["archiviert"] else ZUSTAENDE[e["zustand"]],
              "quelle_text": QUELLEN[e["quelle"]], "garantie": garantie(e, heute), "in_ha": e["ha_id"] in nach_ha,
-             "gid": garantie_id(e), "stueck": e["menge"] * e["packung"], "anzeige": _anzeige(e),
+             "gid": garantie_id(e), "stueck": e["menge"] * e["packung"], "anzeige": _anzeige(e, muster_von(sp)),
              "teil_text": f"Teil {e['teil']} von {e['teil_von']}" if e["teil_von"] else ""}
         x["firmware_ha"] = (nach_ha.get(e["ha_id"]) or {}).get("firmware") or ""
         arten = {d["art"] for d in e["dokumente"]}
@@ -1310,6 +1413,7 @@ def auswerten(sp: dict[str, Any], ha: list[dict[str, Any]], netz: dict[str, dict
         "gruppen_vorschlaege": gruppen_vorschlagen(sp, liste),
         "bereiche": sorted({*BEREICHE, *benutzt}, key=az),  # ab 2.16.0 alle Auswahllisten von A bis Z
         "kategorien": sorted(kategorien.values(), key=az),
+        "zwecke": sorted({x["zweck"] for x in liste if x["zweck"]}, key=az),
         "standorte": sorted({x["standort"] for x in liste if x["standort"]} | {g["standort"] for g in ha if g.get(
             "standort")}, key=az),
         "zaehler": {
@@ -1355,5 +1459,9 @@ def diagnose(sp: dict[str, Any], erg: dict[str, Any]) -> dict[str, Any]:
     return {"zaehler": erg.get("zaehler") or {}, "verworfen": len(sp["verworfen"]), "vorschlaege": len(v),
             "in_garantieliste": sum(1 for e in sp["geraete"].values() if in_garantieliste(e)),
             "garantie_uebernommen": sp["garantie_uebernommen"],
+            "titel_muster": muster_von(sp), "titel_auto": sum(1 for e in sp["geraete"].values() if e["titel_auto"]),
+            "mit_eigener_nr": sum(1 for e in sp["geraete"].values() if e["eigene_nr"]),
+            "mit_zweck": sum(1 for e in sp["geraete"].values() if e["zweck"]),
+            "mit_name_import": sum(1 for e in sp["geraete"].values() if e["name_import"]),
             "je_bereich": {b: sum(1 for x in erg.get("geraete") or [] if x["bereich"] == b)
                            for b in sorted({x["bereich"] for x in erg.get("geraete") or []})}}

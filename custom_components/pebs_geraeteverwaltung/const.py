@@ -4,7 +4,7 @@ from __future__ import annotations
 
 DOMAIN = "pebs_geraeteverwaltung"
 NAME = "peBs Geräteverwaltung"
-VERSION = "2.18.0"
+VERSION = "2.19.0"
 REPO = "https://github.com/bryce2071/peBs-ha-geraeteverwaltung"
 
 SPEICHER_VERSION = 1
@@ -63,6 +63,13 @@ GARANTIE_ARTEN = {"garantie": "Herstellergarantie", "gewaehrleistung": "Gewährl
                   "haendler": "Händlergarantie", "verlaengert": "Garantieverlängerung"}
 GARANTIE_DOKUMENTE = ("rechnung", "garantie")  # diese Dokumente gehen als Beleg an die Garantieablaufliste
 BALD_TAGE = 60
+
+# Überschrift automatisch (ab 2.19.0): Der Nutzer baut sie selbst aus diesen Variablen, im Aufbau als „{Bezeichnung}“.
+TITEL_FELDER = {"bereich": "Bereich", "kategorie": "Gerätekategorie", "standort": "Standort", "hersteller": "Hersteller",
+                "modell": "Modell", "eigene_nr": "Eigene Nummer", "zweck": "Einsatzzweck", "seriennummer": "Seriennummer",
+                "artikelnummer": "Artikelnummer", "person": "Für", "name_import": "Name beim Import"}
+TITEL_STANDARD = "{Gerätekategorie} {Hersteller} {Modell}"
+MAX_MUSTER = 300
 
 # ---------------------------------------------------------------- Grenzen
 MAX_EINTRAEGE = 3000

@@ -36,6 +36,15 @@ geraet:
     artikelnummer:
       selector:
         text:
+    eigene_nr:
+      selector:
+        text:
+    zweck:
+      selector:
+        text:
+    name_import:
+      selector:
+        text:
     standort:
       selector:
         text:
@@ -126,6 +135,9 @@ mehrere:
       selector:
         text:
     kategorie:
+      selector:
+        text:
+    zweck:
       selector:
         text:
     titel_auto:
@@ -283,6 +295,9 @@ aus_dokument:
         object:
 einstellungen:
   fields:
+    titel_muster:
+      selector:
+        text:
     nur_admins:
       selector:
         boolean:

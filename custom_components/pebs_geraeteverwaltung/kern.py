@@ -26,6 +26,8 @@ from .const import (
     SPEICHER_SCHLUESSEL,
     SPEICHER_VERSION,
     START_VERZOEGERUNG_S,
+    TITEL_FELDER,
+    TITEL_STANDARD,
     VERSION,
     ZUSTAENDE,
 )
@@ -97,6 +99,8 @@ class Kern:
         try:
             self.ha = quellen.ha_geraete(self.hass)
             self.netz = quellen.netzwerk(self.hass)
+            if logik.import_nachtragen(self.sp, self.ha):  # einmalig nach dem Update auf 2.19.0
+                self._speichern()
         except Exception as err:  # noqa: BLE001 – andere Fassung von Home Assistant: Liste bleibt benutzbar
             _LOGGER.warning("%s: Geräte aus Home Assistant nicht lesbar", NAME, exc_info=True)
             fehler.append(f"Geräte aus Home Assistant nicht lesbar: {err}")
@@ -133,6 +137,7 @@ class Kern:
             "vorschlaege": (e.get("vorschlaege") or []) if admin else [], "zaehler": e.get("zaehler") or {},
             "gruppen": e.get("gruppen") or [], "gruppen_vorschlaege": e.get("gruppen_vorschlaege") or [],
             "bereiche": e.get("bereiche") or [], "kategorien": e.get("kategorien") or [],
+            "zwecke": e.get("zwecke") or [], "titel_felder": TITEL_FELDER, "titel_standard": TITEL_STANDARD,
             "standorte": e.get("standorte") or [], "zustaende": ZUSTAENDE,
             "dok_arten": DOK_ARTEN, "personen": quellen.personen(self.hass), "verworfen": len(self.sp["verworfen"]),
             "paperless": self.paperless.zugang() is not None, "beleg_url": BELEG_URL,
@@ -209,8 +214,7 @@ class Kern:
             if not geaendert:
                 return erg
         elif name == "einstellungen":
-            self.sp["einstellungen"] = logik.einstellungen_sauber({**self.sp["einstellungen"], **d})
-            erg = {"ok": True, "text": "Gespeichert."}
+            erg = logik.einstellungen_setzen(self.sp, d)
         else:
             return {"ok": False, "fehler": f"Unbekannter Dienst {name}."}
         if erg.get("ok"):

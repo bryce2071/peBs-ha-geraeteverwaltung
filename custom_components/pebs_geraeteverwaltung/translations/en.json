@@ -155,7 +155,19 @@
         },
         "titel_auto": {
           "name": "Automatic title",
-          "description": "Build the title from category, manufacturer and model; the stored name is kept."
+          "description": "Build the heading from the heading layout (setting titel_muster); the stored name is kept."
+        },
+        "eigene_nr": {
+          "name": "Own number",
+          "description": "The user's own numbering, e.g. S12 for socket number 12."
+        },
+        "zweck": {
+          "name": "Purpose",
+          "description": "What the device is currently used for, e.g. aquarium heater."
+        },
+        "name_import": {
+          "name": "Name at import",
+          "description": "Name the device arrived with. Set automatically when created from suggestions and documents and never changes afterwards."
         }
       }
     },
@@ -181,7 +193,7 @@
         },
         "titel_auto": {
           "name": "Automatic title",
-          "description": "Build the title from category, manufacturer and model; the stored name is kept."
+          "description": "Build the heading from the heading layout (setting titel_muster); the stored name is kept."
         },
         "standort": {
           "name": "Location",
@@ -246,6 +258,10 @@
         "firmware": {
           "name": "Software version",
           "description": "Software version."
+        },
+        "zweck": {
+          "name": "Purpose",
+          "description": "New purpose."
         }
       }
     },
@@ -369,7 +385,7 @@
     },
     "einstellungen": {
       "name": "Settings",
-      "description": "Suggestions and visibility.",
+      "description": "Suggestions, visibility and heading layout.",
       "fields": {
         "nur_admins": {
           "name": "Administrators only",
@@ -378,6 +394,10 @@
         "aus_ha": {
           "name": "Suggest from Home Assistant",
           "description": "Suggest Home Assistant devices."
+        },
+        "titel_muster": {
+          "name": "Heading layout",
+          "description": "Text with variables in curly braces, e.g. Gerätekategorie, Hersteller, Modell, Eigene Nummer, Einsatzzweck. Applies to all devices with automatic heading. Empty = default."
         }
       }
     },

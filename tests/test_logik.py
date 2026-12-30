@@ -384,3 +384,60 @@ def test_mehrere_fast_alle_felder_und_nichts_bei_fehler():
     assert not f["ok"] and "Nichts geändert" in f["fehler"] and g[b]["modell"] == "MS 5" and g[b]["garantie_start"] is None
     assert not L.mehrere_setzen(sp, {"ids": [a, b], "garantie_monate": "viele"}, ZEIT)["ok"]
     assert not L.mehrere_setzen(sp, {"ids": [a], "name": "X", "seriennummer": "Y", "kaufpreis": 5}, ZEIT)["ok"]  # nicht für mehrere
+
+
+def test_eigene_nummer_einsatzzweck_und_aufbau_der_ueberschrift():
+    """Ab 2.19.0: zwei neue Felder, die Überschrift nach eigenem Aufbau, „Name beim Import“ bleibt stehen."""
+    sp = L.speicher_sauber({})
+    assert sp["einstellungen"]["titel_muster"] == "{Gerätekategorie} {Hersteller} {Modell}"
+    r = L.geraet_setzen(sp, {"name": "Dose", "kategorie": "Steckdose", "hersteller": "Muster", "modell": "MD 1",
+                             "eigene_nr": "S12", "zweck": "Testlampe", "bereich": "Smart Home", "titel_auto": True}, ZEIT)
+    e = sp["geraete"][r["id"]]
+    assert (e["eigene_nr"], e["zweck"], e["name_import"]) == ("S12", "Testlampe", "")  # von Hand: kein Import
+    assert L.auswerten(sp, [], {}, HEUTE)["geraete"][0]["anzeige"] == "Steckdose Muster MD 1"
+    # eigener Aufbau, zentral gespeichert – gilt sofort für alle mit dem Haken
+    for falsch in ("fester Text", "{Gibtsnicht} {Modell}", "{Modell", "x" * 301 + "{Modell}"[:0]):
+        assert not L.einstellungen_setzen(sp, {"titel_muster": falsch})["ok"], falsch
+    erg = L.einstellungen_setzen(sp, {"titel_muster": "{Gerätekategorie} {Hersteller} {Modell} - {Eigene Nummer} {Einsatzzweck}"})
+    assert erg["ok"] and erg["anzahl"] == 1
+    a = L.auswerten(sp, [], {}, HEUTE)
+    assert a["geraete"][0]["anzeige"] == "Steckdose Muster MD 1 - S12 Testlampe" and a["zwecke"] == ["Testlampe"]
+    # Einsatzzweck geändert: Überschrift folgt; leere Variablen hinterlassen keinen Strich am Ende
+    L.geraet_setzen(sp, {"id": r["id"], "zweck": "Aquarium Heizstab"}, ZEIT)
+    assert L.auswerten(sp, [], {}, HEUTE)["geraete"][0]["anzeige"] == "Steckdose Muster MD 1 - S12 Aquarium Heizstab"
+    L.geraet_setzen(sp, {"id": r["id"], "zweck": "", "eigene_nr": ""}, ZEIT)
+    assert L.auswerten(sp, [], {}, HEUTE)["geraete"][0]["anzeige"] == "Steckdose Muster MD 1"
+    # Haken aus: der gespeicherte Name steht wieder da; leerer Aufbau = Standard; andere Einstellungen bleiben
+    L.geraet_setzen(sp, {"id": r["id"], "titel_auto": False}, ZEIT)
+    assert L.auswerten(sp, [], {}, HEUTE)["geraete"][0]["anzeige"] == "Dose"
+    assert L.einstellungen_setzen(sp, {"titel_muster": "", "aus_ha": False})["ok"]
+    assert sp["einstellungen"] == {"nur_admins": False, "aus_ha": False, "titel_muster": "{Gerätekategorie} {Hersteller} {Modell}"}
+    assert L.speicher_sauber(sp) == sp
+
+
+def test_aufbau_regeln():
+    e = {**L.leeres_geraet(), "kategorie": "Steckdose", "hersteller": "Muster", "modell": "Muster MD 1", "eigene_nr": "S3",
+         "standort": "", "bereich": "Smart Home"}
+    assert L.titel_auto(e) == "Steckdose Muster MD 1"  # Hersteller steht schon im Modell
+    assert L.titel_auto(e, "{Hersteller} | {Eigene Nummer}") == "Muster | S3"  # ohne Modell im Aufbau bleibt er
+    assert L.titel_auto(e, "{eigene nummer}: {Bereich}, {Standort} ({Standort}) / {Für} - {MODELL}") == "S3: Smart Home / Muster MD 1"
+    assert L.titel_auto(e, "{Standort} - {Für}") == ""
+    assert L.titel_auto({**e, "modell": "{Bereich}"}, "{Modell}") == "{Bereich}"  # Werte werden nicht noch einmal ersetzt
+
+
+def test_name_beim_import():
+    sp = L.speicher_sauber({})
+    v = L.vorschlaege_bilden(sp, HA, NETZ)
+    r = L.vorschlag_entscheiden(sp, v, {"aktion": "uebernehmen", "key": v[0]["key"]}, ZEIT)
+    e = sp["geraete"][r["id"]]
+    assert e["name_import"] == "Musterdose"
+    L.geraet_setzen(sp, {"id": e["id"], "name": "Steckdose Flur"}, ZEIT)  # umbenennen ändert ihn nicht
+    assert sp["geraete"][e["id"]]["name_import"] == "Musterdose"
+    # einmaliges Nachtragen für Geräte von vor 2.19.0: aus Home Assistant der Name von dort, sonst der gespeicherte
+    alt = L.speicher_sauber({"geraete": {
+        "vaa1": {"id": "vaa1", "name": "Umbenannt", "quelle": "ha", "ha_id": "h1"},
+        "vaa2": {"id": "vaa2", "name": "Pumpe aus Rechnung", "quelle": "dokument"},
+        "vaa3": {"id": "vaa3", "name": "Von Hand", "quelle": "hand"}}})
+    assert L.import_nachtragen(alt, HA) and not L.import_nachtragen(alt, HA)
+    assert [alt["geraete"][i]["name_import"] for i in ("vaa1", "vaa2", "vaa3")] == ["Musterdose", "Pumpe aus Rechnung", ""]
+    assert L.titel_auto(alt["geraete"]["vaa1"], "{Name beim Import}") == "Musterdose"

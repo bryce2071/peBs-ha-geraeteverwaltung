@@ -2,12 +2,15 @@
 
 import json
 import re
+import shutil
+import subprocess
 from pathlib import Path
 
 import yaml
 from conftest import PAKET
 
-from custom_components.pebs_geraeteverwaltung.const import DIENSTE, KARTE_DATEI, NUR_ANTWORT
+from custom_components.pebs_geraeteverwaltung import logik
+from custom_components.pebs_geraeteverwaltung.const import DIENSTE, KARTE_DATEI, NUR_ANTWORT, TITEL_FELDER, TITEL_STANDARD
 
 
 def test_versionen_gleich():
@@ -76,3 +79,31 @@ def test_keine_echten_dateien_im_repo():
     verboten = [p for p in wurzel.rglob("*") if p.suffix.lower() in (".pdf", ".xlsx", ".csv", ".jpg", ".jpeg")
                 and ".git" not in p.parts]
     assert not verboten
+
+
+def test_aufbau_der_ueberschrift_in_karte_und_integration_gleich():
+    """pebsTitel (Karte, für die Vorschau) und logik.titel_auto müssen dasselbe ergeben; auch Variablen und Standard."""
+    js = (PAKET / "frontend" / KARTE_DATEI).read_text()
+    block = js[js.index("  const TITEL_FELDER = "):js.index("  // Was am Aufbau nicht stimmt")]
+    felder = re.search(r"const TITEL_FELDER = (\{[^\n]*\});", block).group(1)
+    assert json.loads(re.sub(r"(\w+):", r'"\1":', felder)) == TITEL_FELDER
+    assert f'const TITEL_STANDARD = "{TITEL_STANDARD}";' in block
+    geraete = [
+        {"kategorie": "Steckdose", "hersteller": "Muster", "modell": "MD 1", "eigene_nr": "S12", "zweck": "Testlampe"},
+        {"kategorie": "Steckdose", "hersteller": "Muster", "modell": "Muster MD 1", "bereich": "Smart Home", "person": "Pia"},
+        {"hersteller": "Muster", "standort": "Flur,", "name_import": "Dose  (alt)", "seriennummer": "MU-1"},
+        {"modell": "{Bereich}", "artikelnummer": "A/7", "eigene_nr": "-"},
+        {},
+    ]
+    muster = [TITEL_STANDARD, "{Gerätekategorie} {Hersteller} {Modell} - {Eigene Nummer} {Einsatzzweck}",
+              "{eigene nummer}: {Bereich}, {Standort} ({Standort}) / {Für} - {MODELL}", "{Hersteller} | {Eigene Nummer}",
+              "Nr. {Eigene Nummer} [{Seriennummer}] – {Name beim Import}; {Artikelnummer}", "{Standort}, - {zweck} · {person}",
+              "  {Modell}   {Gibtsnicht} + & {Einsatzzweck}: "]
+    erwartet = [[logik.titel_auto({**logik.leeres_geraet(), **g}, m) for m in muster] for g in geraete]
+    assert erwartet[0][1] == "Steckdose Muster MD 1 - S12 Testlampe"
+    node = shutil.which("node")
+    if node is None:  # ohne node (nur lokal) bleibt der Vergleich aus
+        return
+    code = block + f"\nconsole.log(JSON.stringify({json.dumps(geraete)}.map((g) => {json.dumps(muster)}.map((m) => pebsTitel(g, m)))));"
+    aus = subprocess.run([node, "-e", code], capture_output=True, text=True, check=True).stdout
+    assert json.loads(aus) == erwartet

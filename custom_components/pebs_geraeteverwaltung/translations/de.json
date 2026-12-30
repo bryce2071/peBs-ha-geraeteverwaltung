@@ -155,7 +155,19 @@
         },
         "titel_auto": {
           "name": "Überschrift automatisch",
-          "description": "Überschrift aus Gerätekategorie, Hersteller und Modell bilden; der gespeicherte Name bleibt erhalten."
+          "description": "Überschrift nach dem Aufbau der Überschrift bilden (Einstellung titel_muster); der gespeicherte Name bleibt erhalten."
+        },
+        "eigene_nr": {
+          "name": "Eigene Nummer",
+          "description": "Eigene Nummerierung des Nutzers, z. B. S12 für Steckdose Nummer 12."
+        },
+        "zweck": {
+          "name": "Einsatzzweck",
+          "description": "Wofür das Gerät gerade benutzt wird, z. B. Aquarium Heizstab."
+        },
+        "name_import": {
+          "name": "Name beim Import",
+          "description": "Name, mit dem das Gerät hereinkam. Wird beim Anlegen aus Vorschlägen und Dokumenten von selbst gesetzt und ändert sich danach nicht."
         }
       }
     },
@@ -181,7 +193,7 @@
         },
         "titel_auto": {
           "name": "Überschrift automatisch",
-          "description": "Überschrift aus Gerätekategorie, Hersteller und Modell bilden; der gespeicherte Name bleibt erhalten."
+          "description": "Überschrift nach dem Aufbau der Überschrift bilden (Einstellung titel_muster); der gespeicherte Name bleibt erhalten."
         },
         "standort": {
           "name": "Standort",
@@ -246,6 +258,10 @@
         "firmware": {
           "name": "Softwareversion",
           "description": "Softwarestand."
+        },
+        "zweck": {
+          "name": "Einsatzzweck",
+          "description": "Neuer Einsatzzweck."
         }
       }
     },
@@ -369,7 +385,7 @@
     },
     "einstellungen": {
       "name": "Einstellungen",
-      "description": "Vorschläge und Sichtbarkeit einstellen.",
+      "description": "Vorschläge, Sichtbarkeit und Aufbau der Überschrift einstellen.",
       "fields": {
         "nur_admins": {
           "name": "Nur Administratoren",
@@ -378,6 +394,10 @@
         "aus_ha": {
           "name": "Vorschläge aus Home Assistant",
           "description": "Geräte aus Home Assistant vorschlagen."
+        },
+        "titel_muster": {
+          "name": "Aufbau der Überschrift",
+          "description": "Text mit Variablen in geschweiften Klammern, z. B. Gerätekategorie, Hersteller, Modell, Eigene Nummer, Einsatzzweck. Gilt für alle Geräte mit Überschrift automatisch. Leer = Standard."
         }
       }
     },

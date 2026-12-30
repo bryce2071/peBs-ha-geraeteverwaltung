@@ -13,7 +13,7 @@
  */
 (() => {
   const TAG = "pebs-geraeteverwaltung-karte";
-  const VERSION = "2.18.0";
+  const VERSION = "2.19.0";
   if (customElements.get(TAG)) return;
   const DOMAIN = "pebs_geraeteverwaltung";
   const HERKUNFT = "peBs Geräteverwaltung";
@@ -52,6 +52,41 @@
   const azVergleich = (a, b) => String(a ?? "").localeCompare(String(b ?? ""), "de", { sensitivity: "base", numeric: true });
   const az = (l) => [...(l || [])].sort(azVergleich);
   const azPaare = (o) => Object.entries(o || {}).sort(([a, x], [b, y]) => (a === "" ? -1 : b === "" ? 1 : azVergleich(x, y))); // „nicht ändern“ (leerer Wert) bleibt oben
+  // Aufbau der Überschrift (ab 2.19.0): freier Text mit Variablen wie „{Gerätekategorie}“. pebsTitel ist dieselbe Regel wie
+  // logik.titel_auto in der Integration – beide müssen gleich bleiben (tests/test_paket.py vergleicht sie mit node).
+  const TITEL_FELDER = { bereich: "Bereich", kategorie: "Gerätekategorie", standort: "Standort", hersteller: "Hersteller", modell: "Modell", eigene_nr: "Eigene Nummer", zweck: "Einsatzzweck", seriennummer: "Seriennummer", artikelnummer: "Artikelnummer", person: "Für", name_import: "Name beim Import" };
+  const TITEL_STANDARD = "{Gerätekategorie} {Hersteller} {Modell}";
+  const TITEL_VAR = /\{([^{}]*)\}/g;
+  const TRENNER = "-–—|·/,;:+&";
+  const nurTrenner = (w) => [...w].every((c) => TRENNER.includes(c));
+  const titelKey = (felder, name) => { const n = String(name).trim().split(/\s+/).join(" ").toLowerCase(); return Object.keys(felder).find((k) => k === n || felder[k].toLowerCase() === n) || null; };
+  const pebsTitel = (werte, muster, felder = TITEL_FELDER) => {
+    const sauber = (s) => String(s ?? "").replace(/\s+/g, " ").trim();
+    const h = sauber(werte.hersteller);
+    const doppelt = !!h && sauber(werte.modell).toLowerCase().startsWith(h.toLowerCase()) && [...muster.matchAll(TITEL_VAR)].some((m) => titelKey(felder, m[1]) === "modell");
+    const roh = muster.replace(TITEL_VAR, (_a, n) => { const k = titelKey(felder, n); return !k || (k === "hersteller" && doppelt) ? "" : sauber(werte[k]); });
+    const aus = [];
+    for (const w of roh.replace(/\(\s*\)|\[\s*\]/g, " ").split(/\s+/).filter(Boolean)) {
+      if (nurTrenner(w)) {
+        if (!aus.length || nurTrenner(aus[aus.length - 1])) continue;
+        aus[aus.length - 1] = aus[aus.length - 1].replace(/[,;]+$/, "") || aus[aus.length - 1]; // „Flur, - S3“ → „Flur - S3“
+      }
+      aus.push(w);
+    }
+    while (aus.length && nurTrenner(aus[aus.length - 1])) aus.pop();
+    return sauber(aus.join(" ").replace(/^[ ,;:]+|[ ,;:]+$/g, "")).slice(0, 160);
+  };
+  // Was am Aufbau nicht stimmt (leer = in Ordnung) – wie logik.titel_muster_pruefen
+  const titelFehler = (muster, felder = TITEL_FELDER) => {
+    const m = String(muster || "").trim();
+    if (!m) return "";
+    const namen = [...m.matchAll(TITEL_VAR)].map((x) => x[1]);
+    const fremd = namen.find((n) => !titelKey(felder, n));
+    if (fremd !== undefined) return `„{${fremd}}“ gibt es nicht – bitte eine der Variablen darunter antippen.`;
+    if (/[{}]/.test(m.replace(TITEL_VAR, ""))) return "Eine geschweifte Klammer ist nicht geschlossen.";
+    if (!namen.length) return "Bitte mindestens eine Variable einsetzen, sonst hießen alle Geräte gleich.";
+    return "";
+  };
   const anzahlVor = (x) => (x.stueck > 1 ? `${x.stueck}${NB}×${NB}` : ""); // „6 × “ vor dem Namen (Packungen × Stück je Packung)
   const packungText = (x) => (x.packung > 1 ? `${x.menge > 1 ? `${x.menge}${NB}×${NB}` : ""}${x.packung}er-Pack` : ""); // „2 × 3er-Pack“
   const webOk = (u) => typeof u === "string" && /^https?:\/\/[^\s<>"'`]+$/.test(u);
@@ -67,8 +102,8 @@
   const DOK_ICON = { handbuch: "mdi:book-open-page-variant-outline", rechnung: "mdi:receipt-text-outline", typenschild: "mdi:card-text-outline", protokoll: "mdi:clipboard-text-outline" };
   // Felder des Formulars: Gruppe, dann [Feld, Beschriftung, Eigenschaften, Datenliste]
   const FORM = [
-    ["Gerät", "mdi:devices", [["name", "Name *", `maxlength="160" placeholder="entsteht aus Kategorie, Hersteller und Modell"`], ["bereich", "Bereich", "", "bereiche"], ["kategorie", "Gerätekategorie"], ["standort", "Standort", "", "standorte"],
-      ["hersteller", "Hersteller", "", "hersteller"], ["modell", "Modell"], ["seriennummer", "Seriennummer"], ["artikelnummer", "Artikelnummer"], ["person", "Für (leer = Familie)", "", "personen"], ["inbetrieb", "In Betrieb seit", `type="date"`]]],
+    ["Gerät", "mdi:devices", [["name", "Name *", `maxlength="160" placeholder="entsteht automatisch nach dem Aufbau der Überschrift"`], ["name_import", "Name beim Import (bleibt immer stehen)", `readonly tabindex="-1" placeholder="von Hand angelegt – kein Import"`], ["bereich", "Bereich", "", "bereiche"], ["kategorie", "Gerätekategorie"], ["standort", "Standort", "", "standorte"],
+      ["hersteller", "Hersteller", "", "hersteller"], ["modell", "Modell"], ["eigene_nr", "Eigene Nummer", `maxlength="30" placeholder="z. B. S12"`], ["zweck", "Einsatzzweck", `maxlength="80" placeholder="z. B. Aquarium Heizstab"`, "zwecke"], ["seriennummer", "Seriennummer"], ["artikelnummer", "Artikelnummer"], ["person", "Für (leer = Familie)", "", "personen"], ["inbetrieb", "In Betrieb seit", `type="date"`]]],
     ["Kauf", "mdi:cart-outline", [["menge", "Anzahl", `inputmode="numeric" placeholder="1"`], ["packung", "Stück je Packung", `inputmode="numeric" placeholder="1 oder aus dem Namen"`], ["einzelpreis", "Einzelpreis (€)", `inputmode="decimal" placeholder="z. B. 129,99"`], ["kaufpreis", "Gesamtpreis (€)", `inputmode="decimal" placeholder="wird berechnet"`], ["kaufdatum", "Kaufdatum", `type="date"`], ["haendler", "Lieferant / Händler", "", "haendler"], ["bestellnummer", "Bestellnummer"]]],
     ["Garantie", "mdi:shield-check-outline", [["garantie_monate", "Garantiedauer (Monate)", `inputmode="numeric" placeholder="z. B. 24"`], ["garantie_bis", "Garantieende (leer = berechnet)", `type="date"`], ["garantie_start", "Garantiestart (leer = Kaufdatum)", `type="date"`], ["fall_datum", "Garantiefall am", `type="date"`], ["fall_notiz", "Garantiefall – was wurde gemeldet?", `maxlength="600"`]]],
     ["Links", "mdi:link-variant", [["handbuch_url", "Link zum Handbuch", `type="url" inputmode="url" placeholder="https://…"`], ["web_url", "Bedienoberfläche im Browser", `type="url" inputmode="url" placeholder="http://…"`]]],
@@ -169,6 +204,13 @@
     .feld textarea { min-height:56px; resize:vertical; }
     .feld .breit { grid-column:1 / -1; }
     .feld small { display:block; margin-top:2px; color:var(--secondary-text-color); }
+    .feld input[readonly] { background:var(--secondary-background-color); color:var(--secondary-text-color); }
+    .muster-zeile { display:flex; gap:8px; flex-wrap:wrap; align-items:center; font-size:.8rem; color:var(--secondary-text-color); margin:-2px 0 4px; }
+    .muster-zeile code, .muster code { font-family:inherit; color:var(--primary-text-color); background:var(--secondary-background-color); border-radius:6px; padding:1px 6px; overflow-wrap:anywhere; }
+    .muster { border:1px solid var(--primary-color); border-left-width:4px; border-radius:10px; padding:8px 10px; margin:2px 0 8px; background:var(--card-background-color); }
+    .muster input[data-muster] { width:100%; margin:6px 0 2px; }
+    .muster .vorschau { font-size:.9rem; margin:6px 0 2px; color:var(--primary-text-color); overflow-wrap:anywhere; }
+    .muster .vorschau.fehler { color:var(--error-color); }
     .dauer { display:flex; gap:6px; }
     .dauer input { flex:1 1 60px; min-width:0; }
     .dauer select { flex:0 1 96px; }
@@ -3055,6 +3097,7 @@
 
     _aenderung(e) {
       const el = e.target;
+      if (this._musterAuf && el.dataset.muster !== undefined) { this._musterAuf.text = el.value; this._musterZeigen(); return; }
       if (this._form && el.dataset.f) {
         const name = el.dataset.f === "name";
         if (!name || el.value !== this._titelFeld()) this._form.werte[el.dataset.f] = el.value;
@@ -3153,7 +3196,7 @@
     _liste(archiv) {
       return (this._d.geraete || []).filter((x) => !!x.archiviert === archiv)
         .filter((x) => !this._nur || archiv || (this._nur === "garantie" ? ["aktiv", "bald"].includes(x.garantie.stand) : this._nur === "bald" ? x.garantie.stand === "bald" : this._nur === "defekt" ? x.zustand === "defekt" || x.zustand === "reparatur" : x.fehlt.length))
-        .filter((x) => this._passt([x.name, x.anzeige, this._gruppe(x.gruppe)?.name, x.hersteller, x.modell, x.artikelnummer, x.seriennummer, x.bereich, x.kategorie, x.standort, x.haendler, x.bestellnummer, x.ip, x.mac, x.netzname, x.notiz, x.person, ...x.weitere.map((w) => `${w.name} ${w.wert}`), ...x.dokumente.map((d) => d.titel)]));
+        .filter((x) => this._passt([x.name, x.anzeige, this._gruppe(x.gruppe)?.name, x.hersteller, x.modell, x.artikelnummer, x.seriennummer, x.bereich, x.kategorie, x.standort, x.haendler, x.bestellnummer, x.ip, x.mac, x.netzname, x.notiz, x.person, x.eigene_nr, x.zweck, x.name_import, ...x.weitere.map((w) => `${w.name} ${w.wert}`), ...x.dokumente.map((d) => d.titel)]));
     }
 
     // ------------------------------------------------------------------ Darstellen
@@ -3329,8 +3372,8 @@
           <label><span>Standort</span><input data-m="standort" data-fokus="m:standort" maxlength="80" value="${esc(m.werte.standort)}" placeholder="nicht ändern" list="pebs-gv-m-standorte"></label>
           ${feld("hersteller", "Hersteller", `maxlength="80" list="pebs-gv-m-hersteller"`)}${feld("modell", "Modell", `maxlength="120"`)}${feld("artikelnummer", "Artikelnummer", `maxlength="80"`)}
           <label><span>Für</span><input data-m="person" data-fokus="m:person" maxlength="60" value="${esc(m.werte.person)}" placeholder="nicht ändern" list="pebs-gv-m-personen"></label>
-          ${feld("inbetrieb", "In Betrieb seit", `type="date"`)}
-          <label><span>Name / Überschrift</span><select data-m="titel_auto">${[["", "nicht ändern"], ["ja", "automatisch erzeugen (Gerätekategorie Hersteller Modell)"], ["nein", "eigener Name"]].map(([k, t]) => `<option value="${k}"${m.werte.titel_auto === k ? " selected" : ""}>${t}</option>`).join("")}</select></label></div>
+          ${feld("zweck", "Einsatzzweck", `maxlength="80" list="pebs-gv-m-zwecke"`)}${feld("inbetrieb", "In Betrieb seit", `type="date"`)}
+          <label><span>Name / Überschrift</span><select data-m="titel_auto">${[["", "nicht ändern"], ["ja", "automatisch erzeugen (nach dem Aufbau der Überschrift)"], ["nein", "eigener Name"]].map(([k, t]) => `<option value="${k}"${m.werte.titel_auto === k ? " selected" : ""}>${t}</option>`).join("")}</select></label></div>
           <h4 style="margin-top:12px"><ha-icon icon="mdi:cart-outline"></ha-icon>Kauf und Garantie</h4>
           <div class="feld">${feld("haendler", "Lieferant / Händler", `maxlength="100" list="pebs-gv-m-haendler"`)}${feld("bestellnummer", "Bestellnummer", `maxlength="80"`)}${feld("kaufdatum", "Kaufdatum", `type="date"`)}
           ${feld("garantie_monate", "Garantiedauer (Monate)", `inputmode="numeric"`)}
@@ -3338,7 +3381,7 @@
           ${feld("garantie_start", "Garantiestart", `type="date"`)}${feld("handbuch_url", "Link zum Handbuch", `type="url" inputmode="url"`)}${feld("firmware", "Softwareversion", `maxlength="60"`)}</div>
           <h4 style="margin-top:12px"><ha-icon icon="mdi:package-variant-closed"></ha-icon>Gruppe</h4>
           <div class="feld"><label class="breit"><span>Gruppe (vorhandene wählen oder neuen Namen tippen)</span><input data-m="gruppe" data-fokus="m:gruppe" maxlength="160" value="${esc(m.werte.gruppe)}" placeholder="nicht ändern" list="pebs-gv-m-gruppen"></label></div>
-          ${liste(werteVon("hersteller"), "pebs-gv-m-hersteller")}${liste(werteVon("haendler"), "pebs-gv-m-haendler")}${liste(this._d.bereiche, "pebs-gv-m-bereiche")}${liste(this._d.standorte, "pebs-gv-m-standorte")}${liste(this._d.personen, "pebs-gv-m-personen")}${liste((this._d.gruppen || []).map((g) => g.name), "pebs-gv-m-gruppen")}
+          ${liste(werteVon("hersteller"), "pebs-gv-m-hersteller")}${liste(werteVon("haendler"), "pebs-gv-m-haendler")}${liste(this._d.bereiche, "pebs-gv-m-bereiche")}${liste(this._d.standorte, "pebs-gv-m-standorte")}${liste(this._d.personen, "pebs-gv-m-personen")}${liste(this._d.zwecke, "pebs-gv-m-zwecke")}${liste((this._d.gruppen || []).map((g) => g.name), "pebs-gv-m-gruppen")}
           <div class="knoepfe"><button class="k haupt" data-aktion="mehrSpeichern" ${n ? "" : "disabled"}><ha-icon icon="mdi:content-save-outline"></ha-icon>${n ? `Auf ${n} ${n === 1 ? "Gerät" : "Geräte"} anwenden` : "Erst Geräte antippen"}</button>
             ${inGruppe ? `<button class="k" data-aktion="mehrAktion|heraus" title="Die Geräte bleiben und stehen wieder einzeln in der Liste"><ha-icon icon="mdi:link-variant-off"></ha-icon>${inGruppe} aus Gruppe nehmen</button>` : ""}
             ${n ? `<button class="k rot" data-aktion="frage|mehrLoeschen"><ha-icon icon="mdi:delete-outline"></ha-icon>${n} löschen …</button>` : ""}</div>
@@ -3401,7 +3444,7 @@
     _gruppeWahlHtml() {
       const f = this._gf;
       const rang = (x) => (f.oben.has(x.id) ? 0 : f.nummern.has(x.bestellnummer) ? 1 : 2);
-      return (this._d.geraete || []).filter((x) => (!x.archiviert || f.ids.has(x.id)) && this._passt([x.name, x.anzeige, x.hersteller, x.modell, x.bereich, x.kategorie, x.standort, x.haendler, x.bestellnummer, x.seriennummer], f.text))
+      return (this._d.geraete || []).filter((x) => (!x.archiviert || f.ids.has(x.id)) && this._passt([x.name, x.anzeige, x.hersteller, x.modell, x.bereich, x.kategorie, x.standort, x.haendler, x.bestellnummer, x.seriennummer, x.eigene_nr, x.zweck, x.name_import], f.text))
         .sort((a, b) => rang(a) - rang(b)).map((x) => { const g = this._gruppe(x.gruppe); return `<label class="gf-teil"><input type="checkbox" data-gf="${esc(x.id)}" ${f.ids.has(x.id) ? "checked" : ""}><span><b>${esc(anzahlVor(x) + x.anzeige)}</b><span class="klein">${esc([x.haendler, x.kaufdatum && datum(x.kaufdatum), x.bereich, x.standort, g && g.id !== f.id ? `jetzt in „${g.name}“` : ""].filter(Boolean).join(" · "))}</span></span></label>`; }).join("") || `<div class="klein" style="padding:8px">Kein Gerät gefunden.</div>`;
     }
 
@@ -3409,7 +3452,8 @@
       const auf = this._offen.has(x.id) && !this._mehr;
       const gew = !!this._mehr?.ids.has(x.id);
       const hm = [x.hersteller, x.modell].filter(Boolean).join(" ");
-      const unter = [hm && !x.anzeige.toLowerCase().includes(hm.toLowerCase()) ? hm : "", x.standort, x.haendler, packungText(x), x.teil_text, x.seriennummer ? `SN ${x.seriennummer}` : "", x.ip].filter(Boolean).join(" · ");
+      const fehltIn = (w) => (w && !x.anzeige.toLowerCase().includes(w.toLowerCase()) ? w : "");
+      const unter = [hm && !x.anzeige.toLowerCase().includes(hm.toLowerCase()) ? hm : "", fehltIn(x.eigene_nr), fehltIn(x.zweck), x.standort, x.haendler, packungText(x), x.teil_text, x.seriennummer ? `SN ${x.seriennummer}` : "", x.ip].filter(Boolean).join(" · ");
       const g = x.garantie;
       const marken = [this._eben === x.id ? `<span class="marke gruen">✓ gespeichert</span>` : "", x.archiviert ? `<span class="marke">ausgemustert</span>` : x.zustand !== "betrieb" ? `<span class="marke ${x.zustand === "reserve" ? "blau" : "rot"}">${esc(x.zustand_text)}</span>` : "",
         ["aktiv", "bald"].includes(g.stand) ? `<span class="marke ${g.stand === "bald" ? "orange" : "gruen"}">Garantie bis ${esc(datum(g.ende))}</span>` : g.stand === "abgelaufen" ? `<span class="marke">Garantie abgelaufen</span>` : "",
@@ -3430,12 +3474,12 @@
       const link = (u, text, icon) => (webOk(u) ? `<a class="link" href="${esc(u)}" target="_blank" rel="noopener noreferrer"><ha-icon icon="${icon}"></ha-icon>${text}</a>` : "");
       const g = x.garantie;
       const links = [link(x.handbuch_url, "Handbuch", "mdi:book-open-page-variant-outline"), link(x.web_url, "Bedienoberfläche", "mdi:open-in-new"), x.in_ha && admin ? `<button class="k mini" data-aktion="ha|${esc(x.ha_id)}"><ha-icon icon="mdi:home-assistant"></ha-icon>In Home Assistant</button>` : ""].filter(Boolean).join("");
-      const text = PebsWeitergeben.text([x.hersteller, x.modell].filter(Boolean).join(" "), x.seriennummer ? `Seriennummer: ${x.seriennummer}` : "", x.artikelnummer ? `Artikelnummer: ${x.artikelnummer}` : "", x.bereich ? `Bereich: ${x.bereich}` : "", x.kategorie ? `Gerätekategorie: ${x.kategorie}` : "",
+      const text = PebsWeitergeben.text([x.hersteller, x.modell].filter(Boolean).join(" "), x.seriennummer ? `Seriennummer: ${x.seriennummer}` : "", x.artikelnummer ? `Artikelnummer: ${x.artikelnummer}` : "", x.eigene_nr ? `Eigene Nummer: ${x.eigene_nr}` : "", x.zweck ? `Einsatzzweck: ${x.zweck}` : "", x.bereich ? `Bereich: ${x.bereich}` : "", x.kategorie ? `Gerätekategorie: ${x.kategorie}` : "",
         x.packung > 1 ? `Anzahl: ${this._packungen(x)}${ok(x.kaufpreis) ? ` (${eur(x.kaufpreis / x.menge)} je Packung, ${eur(x.kaufpreis / x.stueck)} je Stück)` : ""}` : x.menge > 1 ? `Anzahl: ${x.menge}${ok(x.kaufpreis) ? ` (je ${eur(x.kaufpreis / x.menge)})` : ""}` : "", x.kaufdatum ? `Gekauft am ${datum(x.kaufdatum)}${x.haendler ? ` bei ${x.haendler}` : ""}${ok(x.kaufpreis) ? ` für ${eur(x.kaufpreis)}` : ""}` : "", g.ende ? `Garantie bis ${datum(g.ende)}` : "", x.fall ? `Garantiefall: ${x.fall.notiz}` : "", x.handbuch_url ? `Handbuch: ${x.handbuch_url}` : "", ...x.weitere.map((w) => `${w.name}: ${w.wert}`), x.notiz);
       const wgId = `geraet:${x.id}`;
       return `<div class="details">
         ${links ? `<div class="knoepfe" style="gap:12px;margin:2px 0 6px">${links}</div>` : ""}
-        ${gruppe("Gerät", "mdi:devices", [x.anzeige !== x.name ? z(x.titel_auto ? "Eigener Name / Originaltitel" : "Originaltitel", x.name, { breit: true }) : "", z("Hersteller", x.hersteller), z("Modell", x.modell, { kopier: true }), z("Seriennummer", x.seriennummer, { kopier: true }), z("Artikelnummer", x.artikelnummer, { kopier: true }), z("Bereich", x.bereich), z("Gerätekategorie", x.kategorie), z("Standort", x.standort), z("Für", x.person), z("Zustand", x.zustand_text), z("In Betrieb seit", x.inbetrieb && datum(x.inbetrieb)), z("Notiz", x.notiz, { breit: true })])}
+        ${gruppe("Gerät", "mdi:devices", [x.anzeige !== x.name && x.name !== x.name_import ? z(x.titel_auto ? "Eigener Name" : "Originaltitel", x.name, { breit: true }) : "", z("Name beim Import", x.name_import, { breit: true }), z("Eigene Nummer", x.eigene_nr, { kopier: true }), z("Einsatzzweck", x.zweck), z("Hersteller", x.hersteller), z("Modell", x.modell, { kopier: true }), z("Seriennummer", x.seriennummer, { kopier: true }), z("Artikelnummer", x.artikelnummer, { kopier: true }), z("Bereich", x.bereich), z("Gerätekategorie", x.kategorie), z("Standort", x.standort), z("Für", x.person), z("Zustand", x.zustand_text), z("In Betrieb seit", x.inbetrieb && datum(x.inbetrieb)), z("Notiz", x.notiz, { breit: true })])}
         ${gruppe("Kauf", "mdi:cart-outline", [z("Anzahl", x.packung > 1 ? this._packungen(x) : x.menge > 1 || ok(x.kaufpreis) || x.kaufdatum ? String(x.menge || 1) : ""), x.menge > 1 && ok(x.kaufpreis) ? z("Einzelpreis", `${eur(x.kaufpreis / x.menge)}${x.packung > 1 ? " je Packung" : ""}`) : "", x.packung > 1 && ok(x.kaufpreis) ? z("Stückpreis", eur(x.kaufpreis / x.stueck)) : "", z(x.menge > 1 ? "Gesamtpreis" : "Kaufpreis", ok(x.kaufpreis) ? eur(x.kaufpreis) : ""), z("Kaufdatum", x.kaufdatum && datum(x.kaufdatum)), z("Lieferant", x.haendler), z("Bestellnummer", x.bestellnummer, { kopier: true }), z("Aus aufgeteilter Packung", x.teil_text)])}
         ${gruppe("Garantie", "mdi:shield-check-outline", g.in_liste ? [z("Garantieende", g.ende ? datum(g.ende) : "fehlt – Dauer oder Ende eintragen", { zusatz: g.ende ? (x.garantie_bis ? "(eingetragen)" : "(berechnet)") : "" }), z("Restzeit", g.rest_text), z("Garantiedauer", g.dauer_text), z("Garantiestart", x.garantie_start && datum(x.garantie_start)), z("Art", g.ende ? g.art_text : ""), z("Garantiefall", x.fall ? [x.fall.datum ? `am ${datum(x.fall.datum)}` : "", x.fall.notiz].filter(Boolean).join(": ") : "", { breit: true })] : [])}
         ${gruppe("Netzwerk & Software", "mdi:lan", [z("IP-Adresse", x.ip, { kopier: true }), z("Netzwerkname", x.netzname), z("MAC-Adresse", x.mac, { kopier: true }), z("Softwareversion", x.firmware || x.firmware_ha, { zusatz: x.firmware && x.firmware_ha && x.firmware !== x.firmware_ha ? `(in Home Assistant: ${x.firmware_ha})` : "" })])}
@@ -3460,15 +3504,12 @@
     // „2 Packungen à 3 = 6 Stück“
     _packungen(x) { return `${x.menge} ${x.menge > 1 ? "Packungen" : "Packung"} à ${x.packung} = ${x.stueck} Stück`; }
 
-    // Überschrift automatisch: Das Namensfeld zeigt „Kategorie Hersteller Modell“ und folgt jeder Änderung. Der eigene Name
+    // Überschrift automatisch: Das Namensfeld zeigt die Überschrift nach dem Aufbau des Nutzers (Einstellung titel_muster,
+    // Standard „Kategorie Hersteller Modell“) und folgt jeder Änderung. Der eigene Name
     // (werte.name) bleibt unberührt im Hintergrund. Wer ins Feld tippt, schaltet auf den eigenen Namen um.
-    _titelVorgabe() {
-      const t = (s) => String(s || "").trim();
-      const w = this._form.werte;
-      const m = t(w.modell);
-      const h = m && m.toLowerCase().startsWith(t(w.hersteller).toLowerCase()) ? "" : t(w.hersteller);
-      return [t(w.kategorie), h, m].filter(Boolean).join(" ").slice(0, 160);
-    }
+    _titelFelder() { return this._d.titel_felder || TITEL_FELDER; }
+    _titelMuster() { return this._d.einstellungen?.titel_muster || this._d.titel_standard || TITEL_STANDARD; }
+    _titelVorgabe() { return pebsTitel(this._form.werte, this._titelMuster(), this._titelFelder()); }
 
     _titelFeld() { return (this._form.auto && this._titelVorgabe()) || this._form.werte.name; }
 
@@ -3478,7 +3519,7 @@
       const n = zahl(f.werte.menge) * zahl(f.werte.packung);
       const titel = this._titelFeld().trim();
       const eigen = f.werte.name.trim();
-      return [titel ? `In der Liste: ${n > 1 ? `${n}${NB}×${NB}` : ""}${titel}` : "Entsteht aus Gerätekategorie, Hersteller und Modell",
+      return [titel ? `In der Liste: ${n > 1 ? `${n}${NB}×${NB}` : ""}${titel}` : "Entsteht automatisch nach dem Aufbau der Überschrift",
         f.auto && eigen && eigen !== titel ? `eigener Name bleibt gespeichert: ${eigen}` : ""].filter(Boolean).join(" · ");
     }
 
@@ -3557,7 +3598,7 @@
     }
 
     _zuTreffer(geraete) {
-      return geraete.filter((x) => this._passt([x.name, x.anzeige, x.hersteller, x.modell, x.artikelnummer, x.seriennummer, x.bereich, x.kategorie, x.standort, x.ip, x.person], this._zuAuf.text)).sort((a, b) => azVergleich(a.anzeige, b.anzeige));
+      return geraete.filter((x) => this._passt([x.name, x.anzeige, x.hersteller, x.modell, x.artikelnummer, x.seriennummer, x.bereich, x.kategorie, x.standort, x.ip, x.person, x.eigene_nr, x.zweck, x.name_import], this._zuAuf.text)).sort((a, b) => azVergleich(a.anzeige, b.anzeige));
     }
 
     _zuTrefferHtml(v, geraete) {
@@ -3567,6 +3608,7 @@
 
     // ------------------------------------------------------------------ Formular
     _formVon(x) {
+      if (this._musterAuf?.ort === "form") this._musterAuf = null; // neues Formular: Aufbau-Feld zu
       const werte = { zustand: x?.zustand || "betrieb", notiz: x?.notiz || "", garantie_art: x?.garantie_art || "garantie" };
       for (const [, , felder] of FORM) for (const [f] of felder) werte[f] = x ? (f === "kaufpreis" || f === "einzelpreis" ? (ok(x.kaufpreis) ? zahlF(x.kaufpreis / (f === "einzelpreis" ? x.menge || 1 : 1)).replace(/\./g, "") : "") : f === "fall_datum" ? x.fall?.datum || "" : f === "fall_notiz" ? x.fall?.notiz || "" : String(x[f] || "")) : "";
       return { id: x?.id || "", auto: x ? !!x.titel_auto : true, werte, weitere: (x?.weitere || []).map((w) => ({ ...w })) };
@@ -3577,19 +3619,106 @@
       const x = f.id ? this._geraet(f.id) : null;
       const alle = this._d.geraete || [];
       const werteVon = (k) => [...new Set(alle.map((y) => y[k]).filter(Boolean))].sort((a, b) => a.localeCompare(b, "de"));
-      const listen = { bereiche: this._d.bereiche, standorte: this._d.standorte, personen: this._d.personen, hersteller: werteVon("hersteller"), haendler: werteVon("haendler") };
+      const listen = { bereiche: this._d.bereiche, standorte: this._d.standorte, zwecke: this._d.zwecke || werteVon("zweck"), personen: this._d.personen, hersteller: werteVon("hersteller"), haendler: werteVon("haendler") };
       // IP-Adressen aus der FRITZ!Box als Auswahl beim Tippen (Adresse mit Gerätenamen) – nichts wird geprüft
       const netz = [...(this._d.netz || [])].sort((a, b) => azVergleich(a.name, b.name)).map((n) => `<option value="${esc(n.ip)}" label="${esc(n.name)}">`).join("");
       const wahl = (k, werte) => `<select data-f="${k}">${azPaare(werte).map(([a, n]) => `<option value="${a}"${f.werte[k] === a ? " selected" : ""}>${esc(n)}</option>`).join("")}</select>`;
       const unten = { name: `<small data-titel>${esc(this._titelText())}</small>`, packung: `<small data-stueck>${esc(this._stueckText(f.werte))}</small>`, garantie_bis: `<small data-berechnet>${esc(this._endeText(f.werte))}</small>`, ip: netz ? "<small>Adressen aus der FRITZ!Box erscheinen als Auswahl</small>" : "" };
       return `<div class="form" data-form data-anker="form"><h4><ha-icon icon="${f.id ? "mdi:pencil-outline" : "mdi:plus"}"></ha-icon>${f.id ? "Gerät bearbeiten" : "Neues Gerät"}</h4>
-        ${FORM.map(([titel, icon, felder]) => `<h4 style="margin-top:12px"><ha-icon icon="${icon}"></ha-icon>${titel}</h4><div class="feld">${felder.map(([k, n, attr = "", liste]) => k === "kategorie" ? this._katHtml() : `<label class="${["name", "handbuch_url", "web_url", "fall_notiz"].includes(k) ? "breit" : ""}"><span>${n}</span><input data-f="${k}" data-fokus="f:${k}" value="${esc(k === "name" ? this._titelFeld() : f.werte[k] ?? "")}" ${attr} ${liste ? `list="pebs-gv-${liste}"` : ""}>${unten[k] || ""}</label>${k === "name" ? `<label class="haken breit"><input type="checkbox" data-auto ${f.auto ? "checked" : ""}> Überschrift automatisch aktualisieren (Gerätekategorie Hersteller Modell)</label>` : ""}`).join("")}${titel === "Gerät" ? `<label><span>Zustand</span>${wahl("zustand", this._d.zustaende)}</label>` : titel === "Garantie" ? `<label><span>Art</span>${wahl("garantie_art", this._d.garantie_arten)}</label>` : ""}</div>`).join("")}
+        ${FORM.map(([titel, icon, felder]) => `<h4 style="margin-top:12px"><ha-icon icon="${icon}"></ha-icon>${titel}</h4><div class="feld">${felder.map(([k, n, attr = "", liste]) => k === "kategorie" ? this._katHtml() : `<label class="${["name", "name_import", "handbuch_url", "web_url", "fall_notiz"].includes(k) ? "breit" : ""}"><span>${n}</span><input data-f="${k}" data-fokus="f:${k}" value="${esc(k === "name" ? this._titelFeld() : f.werte[k] ?? "")}" ${attr} ${liste ? `list="pebs-gv-${liste}"` : ""}>${unten[k] || ""}</label>${k === "name" ? `<label class="haken breit"><input type="checkbox" data-auto ${f.auto ? "checked" : ""}> Überschrift automatisch aktualisieren</label>${this._musterZeile("form")}` : ""}`).join("")}${titel === "Gerät" ? `<label><span>Zustand</span>${wahl("zustand", this._d.zustaende)}</label>` : titel === "Garantie" ? `<label><span>Art</span>${wahl("garantie_art", this._d.garantie_arten)}</label>` : ""}</div>`).join("")}
         <h4 style="margin-top:12px"><ha-icon icon="mdi:format-list-bulleted"></ha-icon>Weitere Angaben</h4>
         ${f.weitere.map((w, i) => `<div class="paar"><input data-w="${i}|name" data-fokus="w:${i}n" value="${esc(w.name)}" placeholder="z. B. Nennleistung" aria-label="Bezeichnung"><input data-w="${i}|wert" data-fokus="w:${i}w" value="${esc(w.wert)}" placeholder="Wert" aria-label="Wert"></div>`).join("")}
         <div class="knoepfe"><button class="k mini" data-aktion="weitere"><ha-icon icon="mdi:plus"></ha-icon>Angabe hinzufügen</button></div>
         <div class="feld"><label class="breit"><span>Notiz (keine Passwörter)</span><textarea data-f="notiz" data-fokus="f:notiz" maxlength="3000">${esc(f.werte.notiz)}</textarea></label></div>
         ${Object.entries(listen).map(([k, w]) => `<datalist id="pebs-gv-${k}">${az(w).map((v) => `<option value="${esc(v)}">`).join("")}</datalist>`).join("")}<datalist id="pebs-gv-netz">${netz}</datalist>
         <div class="knoepfe"><button class="k haupt" data-aktion="formSpeichern"><ha-icon icon="mdi:content-save-outline"></ha-icon>Speichern</button><button class="k" data-aktion="formWeg"><ha-icon icon="mdi:close"></ha-icon>Abbrechen</button></div></div>`;
+    }
+
+    // ---- Aufbau der Überschrift (ab 2.19.0): zentral gespeichert (Einstellung titel_muster), zu öffnen unter dem Haken im
+    // Formular und in den Einstellungen. Variablen kommen per Tipp an die Schreibmarke, darunter steht die Vorschau.
+    _musterZeile(ort) {
+      const auf = this._musterAuf?.ort === ort;
+      const knopf = this._d.admin && this._d.titel_felder ? `<button type="button" class="k mini" data-aktion="musterAuf|${ort}" aria-expanded="${auf}"><ha-icon icon="mdi:${auf ? "chevron-up" : "tune-variant"}"></ha-icon>${auf ? "Aufbau zuklappen" : "Aufbau ändern …"}</button>` : "";
+      return `<div class="muster-zeile breit" data-anker="muster-${ort}"><span>Aufbau der Überschrift: <code>${esc(this._titelMuster())}</code></span>${knopf}</div>${auf ? this._musterHtml() : ""}`;
+    }
+
+    _musterWerte() { // woran die Vorschau gezeigt wird: das Gerät im Formular, sonst das erste mit dem Haken
+      if (this._form) return { werte: this._form.werte, wer: "dieses Gerät" };
+      const alle = (this._d.geraete || []).filter((x) => !x.archiviert);
+      const x = alle.find((y) => y.titel_auto && y.eigene_nr) || alle.find((y) => y.titel_auto) || alle[0];
+      return x ? { werte: x, wer: `„${x.anzeige}“` } : { werte: {}, wer: "" };
+    }
+
+    _musterVorschau() {
+      const s = this._musterAuf;
+      const fehler = titelFehler(s.text, this._titelFelder());
+      if (fehler) return { text: fehler, fehler: true };
+      const { werte, wer } = this._musterWerte();
+      const titel = pebsTitel(werte, s.text.trim() || this._d.titel_standard || TITEL_STANDARD, this._titelFelder());
+      return { text: titel ? `Vorschau${wer ? ` für ${wer}` : ""}: ${titel}` : "Vorschau: leer – bei diesem Gerät ist keine der eingesetzten Angaben gefüllt. Dann bleibt sein gespeicherter Name stehen.", fehler: false };
+    }
+
+    _musterHtml() {
+      const s = this._musterAuf;
+      const v = this._musterVorschau();
+      const n = (this._d.geraete || []).filter((x) => x.titel_auto).length;
+      return `<div class="muster breit"><b>Aufbau der Überschrift</b>
+        <div class="klein">Gilt für alle Geräte mit dem Haken „Überschrift automatisch aktualisieren“ – zurzeit ${n}. Tippe die Variablen in der gewünschten Reihenfolge an; dazwischen kannst du Leerzeichen, Striche oder eigenen Text schreiben.</div>
+        <input data-muster data-fokus="muster" maxlength="300" value="${esc(s.text)}" placeholder="${esc(this._d.titel_standard || TITEL_STANDARD)}" aria-label="Aufbau der Überschrift" autocomplete="off" autocapitalize="off" spellcheck="false">
+        <div class="knoepfe">${Object.values(this._titelFelder()).sort(azVergleich).map((name) => `<button type="button" class="k mini" data-aktion="musterVar" data-wert="${esc(name)}"><ha-icon icon="mdi:plus"></ha-icon>${esc(name)}</button>`).join("")}</div>
+        <div class="vorschau ${v.fehler ? "fehler" : ""}" data-muster-vorschau>${esc(v.text)}</div>
+        <div class="knoepfe"><button type="button" class="k haupt" data-aktion="musterSpeichern"><ha-icon icon="mdi:content-save-outline"></ha-icon>Aufbau speichern</button><button type="button" class="k" data-aktion="musterStandard"><ha-icon icon="mdi:restore"></ha-icon>Standard einsetzen</button><button type="button" class="k" data-aktion="musterZu"><ha-icon icon="mdi:close"></ha-icon>Schließen</button></div>
+        ${this._hilfe("muster", "So funktioniert der Aufbau", [
+          "<b>Variablen:</b> Jede Variable steht in geschweiften Klammern, z. B. <code>{Gerätekategorie}</code>. Ein Tipp auf einen der Knöpfe setzt sie an die Schreibmarke. In der Überschrift steht dann an dieser Stelle der Wert des Geräts.",
+          "<b>Beispiel:</b> <code>{Gerätekategorie} {Hersteller} {Modell} - {Eigene Nummer} {Einsatzzweck}</code> ergibt „Steckdose Meross mss310 - S12 Aquarium Heizstab“.",
+          "<b>Leere Angaben:</b> Ist bei einem Gerät eine Angabe leer, fällt sie weg – ohne doppelte Leerzeichen und ohne übrig gebliebenen Strich am Anfang, am Ende oder doppelt in der Mitte. Eigener Text (z. B. „Nr.“) bleibt immer stehen.",
+          "<b>Hersteller nicht doppelt:</b> Beginnt das Modell schon mit dem Hersteller, wird der Hersteller nicht noch einmal davor geschrieben.",
+          "<b>Ein Aufbau für alle:</b> Er wird zentral gespeichert. Nach „Aufbau speichern“ heißen sofort alle Geräte mit dem Haken danach; Geräte ohne Haken behalten ihren eigenen Namen. Den Haken für viele auf einmal setzt du unter „Mehrere ändern“ › „Überschrift“.",
+          "<b>Wo:</b> hier unter dem Haken beim Bearbeiten eines Geräts und unter „Einstellungen“ – beides ist derselbe Aufbau. Ändern können ihn nur Administratoren.",
+        ])}</div>`;
+    }
+
+    _a_musterAuf(ort) {
+      this._musterAuf = this._musterAuf?.ort === ort ? null : { ort, text: this._titelMuster() };
+      if (this._musterAuf) this._scrollZu = `muster-${ort}`;
+      this._darstellen();
+    }
+
+    _a_musterZu() { this._musterAuf = null; this._darstellen(); }
+
+    _musterSetzen(text, marke = text.length) { // Feld und Vorschau ohne Neuzeichnen, die Schreibmarke bleibt im Feld
+      this._musterAuf.text = text;
+      const el = this.shadowRoot.querySelector("[data-muster]");
+      if (el) { el.value = text; el.focus({ preventScroll: true }); try { el.setSelectionRange(marke, marke); } catch (_e) { /* nicht jedes Feld kann das */ } }
+      this._musterZeigen();
+    }
+
+    _musterZeigen() {
+      const v = this._musterVorschau();
+      const el = this.shadowRoot.querySelector("[data-muster-vorschau]");
+      if (el) { el.textContent = v.text; el.classList.toggle("fehler", v.fehler); }
+    }
+
+    _a_musterVar(_w, _x, knopf) {
+      const s = this._musterAuf;
+      if (!s) return;
+      const el = this.shadowRoot.querySelector("[data-muster]");
+      const a = Math.min(el?.selectionStart ?? s.text.length, s.text.length);
+      const b = Math.min(el?.selectionEnd ?? a, s.text.length);
+      const davor = s.text.slice(0, a);
+      const danach = s.text.slice(b);
+      const neu = `${davor && !/\s$/.test(davor) ? " " : ""}{${knopf.dataset.wert}}${danach && !/^\s/.test(danach) ? " " : ""}`;
+      this._musterSetzen((davor + neu + danach).slice(0, 300), Math.min(davor.length + neu.length, 300));
+    }
+
+    _a_musterStandard() { if (this._musterAuf) this._musterSetzen(this._d.titel_standard || TITEL_STANDARD); }
+
+    async _a_musterSpeichern(_w, _x, knopf) {
+      const s = this._musterAuf;
+      if (!s) return null;
+      const fehler = titelFehler(s.text, this._titelFelder());
+      if (fehler) return this._sp.speichern(knopf, async () => `Aufbau der Überschrift: ${fehler}`);
+      return this._speichern(knopf, "einstellungen", { titel_muster: s.text.trim() }, () => { this._musterAuf = null; });
     }
 
     // Gerätekategorie: Knopf, darunter Suchfeld mit Trefferliste; was es noch nicht gibt, lässt sich neu anlegen
@@ -3642,9 +3771,10 @@
       const q = this._d.quellen;
       const h = (k, t) => `<label class="haken"><input type="checkbox" data-e="${k}" ${e[k] ? "checked" : ""}> ${t}</label>`;
       return `<div class="einst" data-anker="einst"><h4><ha-icon icon="mdi:cog-outline"></ha-icon>Einstellungen</h4>${h("aus_ha", "Vorschläge aus Home Assistant")}${h("nur_admins", "Nur Administratoren sehen die Geräte")}
+        ${this._musterZeile("einst")}
         <div class="knoepfe"><button class="k haupt" data-aktion="einstSpeichern"><ha-icon icon="mdi:content-save-outline"></ha-icon>Speichern</button></div>
         <div class="klein" style="margin-top:8px">Gelesen: ${q.ha} Geräte in Home Assistant · ${q.fritz} Adressen aus der FRITZ!Box · Garantieliste ${this._d.garantieliste ? "wird von hier gefüllt" : "nicht verbunden"} · Paperless ${this._d.paperless ? "eingerichtet" : "nicht eingerichtet"} · Version ${VERSION}</div>
-        ${this._hilfe("einst", "Was bedeuten die Einstellungen?", ["<b>Vorschläge:</b> Haken weg, wenn keine Geräte aus Home Assistant vorgeschlagen werden sollen. Schon übernommene bleiben.", "<b>Nur Administratoren:</b> Andere Benutzer sehen die Geräte dann nicht. Vorschläge, die Suche in Paperless und diese Einstellungen sehen immer nur Administratoren."])}</div>`;
+        ${this._hilfe("einst", "Was bedeuten die Einstellungen?", ["<b>Vorschläge:</b> Haken weg, wenn keine Geräte aus Home Assistant vorgeschlagen werden sollen. Schon übernommene bleiben.", "<b>Aufbau der Überschrift (neu in 2.19):</b> So setzt sich die Überschrift aller Geräte mit dem Haken „Überschrift automatisch aktualisieren“ zusammen. „Aufbau ändern …“ öffnet das Feld mit den Variablen und der Vorschau; gespeichert wird er mit „Aufbau speichern“ dort, nicht mit dem Knopf „Speichern“ der Einstellungen.", "<b>Nur Administratoren:</b> Andere Benutzer sehen die Geräte dann nicht. Vorschläge, die Suche in Paperless und diese Einstellungen sehen immer nur Administratoren."])}</div>`;
     }
 
     _hilfeAllgemein() {
@@ -3660,7 +3790,10 @@
         "<b>Liste nach Bereich und Gerätekategorie (neu in 2.17):</b> Oben steht der Bereich (blau), darunter eingerückt die Gerätekategorien mit grüner Überschrift – z. B. unter „Smart Home“ Kontaktsensor, Steckdose, Heizkörperthermostat – und darin die Geräte und Gruppen. Alles ist von A bis Z sortiert, „Ohne Kategorie“ steht am Ende. Ein Tipp auf die grüne Überschrift klappt die Kategorie zu, der Doppelpfeil daran klappt alle Geräte darin auf oder zu; die Zahl zeigt, wie viele Einträge darin stehen. Eine Gruppe steht bei der Kategorie, die die meisten ihrer Artikel haben. Bei „Mehrere ändern“ wählt „Alle“ an der grünen Überschrift die ganze Kategorie.",
         "<b>Alles auf- und zuklappen (neu in 2.7):</b> „Alle ausklappen“ und „Alle einklappen“ über der Liste gelten für die Bereiche. Das Doppelpfeil-Zeichen an der Überschrift eines Bereichs klappt alle Geräte und Gruppen darin auf oder zu, „Artikel ausklappen“ und „Artikel einklappen“ in einer geöffneten Gruppe deren Artikel.",
         "<b>Liste durcharbeiten (neu in 2.7):</b> Nach dem Speichern klappt das Gerät zu und bekommt die Marke „✓ gespeichert“. Die Liste bleibt stehen, das nächste Gerät steht gleich darunter – auch wenn das gespeicherte durch einen neuen Bereich an eine andere Stelle gewandert ist. Nur ein neu angelegtes Gerät wird noch angesprungen.",
-        "<b>Überschrift automatisch (neu in 2.9):</b> Mit dem Haken „Überschrift automatisch aktualisieren“ unter dem Namen heißt das Gerät immer nach Gerätekategorie, Hersteller und Modell, z. B. „Steckdose Meross mss210p“ – auch wenn du diese Angaben später änderst. Die Anzahl steht davor („4 × …“). Bei neuen Geräten von Hand ist der Haken an; tippst du selbst einen Namen, geht er aus, leerst du das Feld, geht er wieder an. Bei Geräten, die es schon gab oder die aus Vorschlägen und Dokumenten kommen, ist er aus. Für viele auf einmal: „Mehrere ändern“ › „Überschrift“. Dein eigener Name bleibt immer gespeichert: Haken weg, und er steht wieder da.",
+        "<b>Eigene Nummer und Einsatzzweck (neu in 2.19):</b> Zwei neue Felder am Gerät. <b>Eigene Nummer</b> ist deine eigene Nummerierung, z. B. „S12“ für Steckdose Nummer 12 – so, wie du sie mit dem Edding auf das Gerät schreibst. <b>Einsatzzweck</b> sagt, wofür du es gerade benutzt, z. B. „Aquarium Heizstab“; änderst du ihn später, ändert sich bei „Überschrift automatisch“ auch die Überschrift. Beim Tippen erscheinen die schon benutzten Einsatzzwecke als Auswahl (A bis Z). Beide stehen aufgeklappt unter „Gerät“, die Suche oben findet sie, und fehlen sie in der Überschrift, stehen sie klein in der Zeile darunter. Den Einsatzzweck kannst du unter „Mehrere ändern“ für viele auf einmal setzen. Beim Aufteilen einer Packung bleibt die eigene Nummer bei Teil 1.",
+        "<b>Aufbau der Überschrift selbst festlegen (neu in 2.19):</b> Wie sich die automatische Überschrift zusammensetzt, bestimmst du selbst. Unter dem Haken „Überschrift automatisch aktualisieren“ (und unter „Einstellungen“) steht der aktuelle Aufbau, daneben <b>Aufbau ändern …</b>. Dort tippst du die Variablen in der gewünschten Reihenfolge an – Bereich, Gerätekategorie, Standort, Hersteller, Modell, Eigene Nummer, Einsatzzweck, Seriennummer, Artikelnummer, Für, Name beim Import – und schreibst dazwischen Leerzeichen, Striche oder eigenen Text. Die Vorschau darunter zeigt sofort, wie das Gerät dann heißt. „Aufbau speichern“ gilt zentral: Alle Geräte mit dem Haken heißen sofort danach. Leere Angaben fallen sauber weg. Ohne eigenen Aufbau bleibt es bei Gerätekategorie, Hersteller, Modell.",
+        "<b>Name beim Import (neu in 2.19):</b> Beim Bearbeiten steht unter dem Namen immer das Feld „Name beim Import“ – der Name, mit dem das Gerät aus Home Assistant, einem Dokument oder der Garantieliste hereinkam. Es ist grau, lässt sich nicht überschreiben und ändert sich nie von selbst, egal wie du das Gerät nennst. Aufgeklappt steht er unter „Gerät“, und du kannst ihn als Variable in den Aufbau der Überschrift setzen. Bei von Hand angelegten Geräten ist das Feld leer. Für Geräte von vor 2.19 wurde er einmalig nachgetragen: bei Geräten aus Home Assistant der Name von dort, bei den anderen der gespeicherte Name – hattest du so ein Gerät vorher schon von Hand umbenannt, steht dort dieser Name.",
+        "<b>Überschrift automatisch (neu in 2.9):</b> Mit dem Haken „Überschrift automatisch aktualisieren“ unter dem Namen heißt das Gerät immer nach dem Aufbau der Überschrift (ohne eigenen Aufbau: Gerätekategorie, Hersteller und Modell, z. B. „Steckdose Meross mss210p“) – auch wenn du diese Angaben später änderst. Die Anzahl steht davor („4 × …“). Bei neuen Geräten von Hand ist der Haken an; tippst du selbst einen Namen, geht er aus, leerst du das Feld, geht er wieder an. Bei Geräten, die es schon gab oder die aus Vorschlägen und Dokumenten kommen, ist er aus. Für viele auf einmal: „Mehrere ändern“ › „Überschrift“. Dein eigener Name bleibt immer gespeichert: Haken weg, und er steht wieder da.",
         "<b>Packungen mit mehreren Stück (neu in 2.6):</b> „Anzahl“ ist die Zahl der gekauften Packungen – wie auf Bestellung und Rechnung. „Stück je Packung“ sagt, wie viele darin sind. Bei 2 × 3er-Pack steht in der Liste „6 × …“ und klein darunter „2 × 3er-Pack“; unter „Kauf“ kommt der Stückpreis dazu, der Gesamtpreis bleibt gleich. Angaben wie „3er-Pack“, „3er Set“, „3 Stück“ oder „Pack of 3“ im Namen werden bei neuen Geräten erkannt, bei den vorhandenen einmalig beim Update. Was du selbst einträgst, geht vor. Der Originaltitel bleibt gespeichert und steht aufgeklappt unter „Gerät“.",
         "<b>Auswahllisten von A bis Z (neu in 2.16):</b> Alle Auswahllisten sind alphabetisch sortiert – Bereich, Gerätekategorie, Zustand, Standort, Für, Hersteller, Lieferant, Gruppe, Art der Garantie, Art des Dokuments, die Adressen aus der FRITZ!Box (nach Gerätename) und die Geräte bei „Gehört zu …“. Umlaute stehen bei ihrem Grundbuchstaben (Ä bei A), Groß- und Kleinschreibung spielt keine Rolle. „nicht ändern“ bleibt immer ganz oben.",
         "<b>Viele Felder für mehrere Geräte oder eine ganze Gruppe (neu in 2.18):</b> Unter „Mehrere ändern“ stehen jetzt fast alle Felder des Formulars: Bereich, Gerätekategorie, Zustand, Standort, Hersteller, Modell, Artikelnummer, Für, In Betrieb seit – dazu Lieferant, Bestellnummer, Kaufdatum, Garantiedauer, Art der Garantie, Garantiestart, Link zum Handbuch und Softwareversion. Nur ausgefüllte Felder werden geändert. <b>Name automatisch:</b> „Name / Überschrift“ auf „automatisch erzeugen“ – dann heißen alle ausgewählten Geräte nach Gerätekategorie, Hersteller und Modell, am besten zusammen mit diesen Feldern in einem Schritt. <b>Ganze Gruppe:</b> In einer geöffneten Gruppe wählt „Alle Artikel ändern“ alle ihre Artikel aus und springt zu den Feldern. Nicht für mehrere gibt es, was zu einem einzelnen Stück gehört: Name von Hand, Seriennummer, Preis, Anzahl, IP- und MAC-Adresse, Garantiefall, Notiz. Stimmt eine Eingabe nicht (z. B. Garantiedauer keine Zahl), wird bei keinem Gerät etwas geändert.",
@@ -3936,7 +4069,7 @@
     }
 
     // ---- Mehrfachauswahl
-    _mehrNeu(ids = []) { return { ids: new Set(ids), werte: { bereich: "", kategorie: "", standort: "", person: "", zustand: "", titel_auto: "", gruppe: "", hersteller: "", modell: "", artikelnummer: "", inbetrieb: "", haendler: "", bestellnummer: "", kaufdatum: "", garantie_monate: "", garantie_art: "", garantie_start: "", handbuch_url: "", firmware: "" }, kat: null }; }
+    _mehrNeu(ids = []) { return { ids: new Set(ids), werte: { bereich: "", kategorie: "", standort: "", person: "", zustand: "", titel_auto: "", gruppe: "", zweck: "", hersteller: "", modell: "", artikelnummer: "", inbetrieb: "", haendler: "", bestellnummer: "", kaufdatum: "", garantie_monate: "", garantie_art: "", garantie_start: "", handbuch_url: "", firmware: "" }, kat: null }; }
 
     _a_mehr() {
       this._mehr = this._mehr ? null : this._mehrNeu();
