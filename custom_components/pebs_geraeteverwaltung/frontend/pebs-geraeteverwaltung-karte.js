@@ -13,7 +13,7 @@
  */
 (() => {
   const TAG = "pebs-geraeteverwaltung-karte";
-  const VERSION = "2.16.0";
+  const VERSION = "2.17.0";
   if (customElements.get(TAG)) return;
   const DOMAIN = "pebs_geraeteverwaltung";
   const HERKUNFT = "peBs Geräteverwaltung";
@@ -249,6 +249,15 @@
     h3.bereich ha-icon { --mdc-icon-size:20px; color:var(--primary-color); flex:none; }
     h3.bereich span { flex:1; }
     h3.bereich .klein { flex:none; }
+    /* Zwischenebene Gerätekategorie (ab 2.17.0): eingerückt, eigene Farbe, darin die Geräte und Gruppen */
+    .kat-ebene { margin-left:12px; }
+    .kat-inhalt { margin-left:10px; }
+    h4.katkopf { margin:8px 0 2px; padding:6px 10px; border-radius:8px; font-size:.88rem; cursor:pointer; background:rgba(0,150,136,.16); border-left:4px solid #009688; user-select:none; gap:8px; }
+    h4.katkopf ha-icon { --mdc-icon-size:18px; color:#009688; flex:none; }
+    h4.katkopf span { flex:1; }
+    h4.katkopf .klein, h4.katkopf button.k { flex:none; }
+    h4.katkopf button.klapp { border:0; background:transparent; color:#009688; cursor:pointer; padding:2px 6px; border-radius:8px; display:inline-flex; flex:none; }
+    h4.katkopf button.klapp:hover { background:rgba(127,127,127,.15); }
     .eintrag.s-defekt { border-left:4px solid ${ROT}; }
     .gruppe { border:1px solid var(--divider-color); border-radius:12px; padding:4px 12px 8px; margin:8px 0; }
     .gruppe h4 { margin:6px 0 2px; }
@@ -3024,7 +3033,7 @@
       this._offen.add(x.id);
       const gr = this._gruppe(x.gruppe);
       if (gr) this._offen.add(gr.id);
-      this._zu.delete((gr ? gr.bereich : x.bereich) || "Ohne Bereich");
+      this._bereichAuf((gr ? gr.bereich : x.bereich) || "Ohne Bereich");
       this._reiter = x.archiviert ? "archiv" : "geraete";
       this._suche = "";
       this._nur = "";
@@ -3258,15 +3267,37 @@
       const klappen = this._suche ? "" : `<div class="klappen"><button class="k mini" data-aktion="alleBereiche|auf" data-namen="${esc(JSON.stringify([...bereiche.keys()]))}"><ha-icon icon="mdi:unfold-more-horizontal"></ha-icon>Alle ausklappen</button><button class="k mini" data-aktion="alleBereiche|zu" data-namen="${esc(JSON.stringify([...bereiche.keys()]))}"><ha-icon icon="mdi:unfold-less-horizontal"></ha-icon>Alle einklappen</button></div>`;
       return (archiv || this._mehr ? "" : this._zusammenHtml()) + klappen + [...bereiche].sort(([a], [b]) => ohne(b) - ohne(a) || a.localeCompare(b, "de")).map(([b, l]) => {
         const zu = this._zu.has(b) && !this._suche;
-        l.sort((p, q) => p.name.localeCompare(q.name, "de"));
-        return `<h3 class="bereich" data-aktion="bereich|${esc(b)}" data-anker="b:${esc(b)}"><ha-icon icon="${iconVon(b)}"></ha-icon><span>${esc(b)}</span><span class="klein">${l.length}</span>${this._cz(l.flatMap((e) => (e.g ? e.teile : [e.x])).map((x) => `geraet:${x.id}`))}${this._mehr ? this._wahlKnopf(l.flatMap((e) => (e.g ? e.teile : [e.x]))) : this._klappKnopf(l.map((e) => (e.g || e.x).id), zu, b)}<ha-icon icon="mdi:chevron-${zu ? "down" : "up"}"></ha-icon></h3>${zu ? "" : l.map((e) => (e.g ? this._paketHtml(e.g, e.teile, archiv) : this._geraetHtml(e.x))).join("")}`;
+        l.sort((p, q) => azVergleich(p.name, q.name));
+        const geraeteVon = (ll) => ll.flatMap((e) => (e.g ? e.teile : [e.x]));
+        // Zwischenebene: je Gerätekategorie (eine Gruppe steht bei der Kategorie, die die meisten ihrer Artikel haben)
+        const kats = new Map();
+        for (const e of l) {
+          const k = this._katVon(e) || "Ohne Kategorie";
+          if (!kats.has(k)) kats.set(k, []);
+          kats.get(k).push(e);
+        }
+        const letzte = (k) => (k === "Ohne Kategorie" ? 1 : 0);
+        const innen = () => [...kats].sort(([p], [q]) => letzte(p) - letzte(q) || azVergleich(p, q)).map(([k, ll]) => {
+          const key = `k:${b}|${k}`;
+          const zuK = this._zu.has(key) && !this._suche;
+          return `<div class="kat-ebene"><h4 class="katkopf" data-aktion="bereich|${esc(key)}" data-anker="${esc(key)}"><ha-icon icon="mdi:shape-outline"></ha-icon><span>${esc(k)}</span><span class="klein">${ll.length}</span>${this._cz(geraeteVon(ll).map((x) => `geraet:${x.id}`))}${this._mehr ? this._wahlKnopf(geraeteVon(ll)) : this._klappKnopf(ll.map((e) => (e.g || e.x).id), zuK, key, "in dieser Gerätekategorie")}<ha-icon icon="mdi:chevron-${zuK ? "down" : "up"}"></ha-icon></h4>${zuK ? "" : `<div class="kat-inhalt">${ll.map((e) => (e.g ? this._paketHtml(e.g, e.teile, archiv) : this._geraetHtml(e.x))).join("")}</div>`}</div>`;
+        }).join("");
+        return `<h3 class="bereich" data-aktion="bereich|${esc(b)}" data-anker="b:${esc(b)}"><ha-icon icon="${iconVon(b)}"></ha-icon><span>${esc(b)}</span><span class="klein">${l.length}</span>${this._cz(l.flatMap((e) => (e.g ? e.teile : [e.x])).map((x) => `geraet:${x.id}`))}${this._mehr ? this._wahlKnopf(l.flatMap((e) => (e.g ? e.teile : [e.x]))) : this._klappKnopf(l.map((e) => (e.g || e.x).id), zu, b)}<ha-icon icon="mdi:chevron-${zu ? "down" : "up"}"></ha-icon></h3>${zu ? "" : innen()}`;
       }).join("");
     }
 
+    // Gerätekategorie eines Eintrags der Liste; bei einer Gruppe die häufigste ihrer Artikel
+    _katVon(e) {
+      if (!e.g) return e.x.kategorie || "";
+      const n = new Map();
+      for (const x of e.teile) if (x.kategorie) n.set(x.kategorie, (n.get(x.kategorie) || 0) + 1);
+      return [...n].sort((p, q) => q[1] - p[1] || azVergleich(p[0], q[0]))[0]?.[0] || "";
+    }
+
     // Alles auf- oder zuklappen, was direkt in einem Bereich (bzw. in einer Gruppe) steht
-    _klappKnopf(ids, zu, bereich) {
+    _klappKnopf(ids, zu, bereich, wo = "in diesem Bereich") {
       const alleAuf = !zu && ids.every((id) => this._offen.has(id));
-      const text = alleAuf ? "Alle Geräte in diesem Bereich einklappen" : "Alle Geräte in diesem Bereich ausklappen";
+      const text = alleAuf ? `Alle Geräte ${wo} einklappen` : `Alle Geräte ${wo} ausklappen`;
       return `<button class="klapp" data-aktion="alleDrin|${alleAuf ? "zu" : "auf"}" data-ids="${esc(ids.join(" "))}" data-bereich="${esc(bereich)}" title="${text}" aria-label="${text}"><ha-icon icon="mdi:unfold-${alleAuf ? "less" : "more"}-horizontal"></ha-icon></button>`;
     }
 
@@ -3616,6 +3647,7 @@
         "<b>Angaben am Gerät (neu in 2.2):</b> Aufgeklappt steht jede Angabe in einem eigenen Kästchen – oben klein, was es ist, direkt darunter kräftig der Wert. Der farbige Strich links trennt die Angaben voneinander.",
         "<b>Neues Gerät:</b> mit <b>+</b> oben. Pflicht ist nur der Name. Was in kein Feld passt (Nennleistung, Netzeinstellung …), kommt unter „Weitere Angaben“.",
         "<b>Bereich und Gerätekategorie (neu in 2.4):</b> „Bereich“ (früher „Verwendungsbereich“) sagt, wofür das Gerät ist, die „Gerätekategorie“, was es ist – z. B. Steckdose, Kontaktsensor oder Poolartikel. Beim Bearbeiten öffnet ein Tipp auf die Kategorie eine Liste mit Suchfeld. Fehlt etwas, tippe den neuen Namen ein und wähle „… neu anlegen“ – nach dem Speichern steht er bei allen Geräten zur Auswahl, solange mindestens ein Gerät ihn hat. Bei neuen Geräten aus Vorschlägen und Dokumenten wird die Kategorie vorausgefüllt, wenn sie am Namen oder Modell zu erkennen ist. Die Suche oben findet auch Kategorien.",
+        "<b>Liste nach Bereich und Gerätekategorie (neu in 2.17):</b> Oben steht der Bereich (blau), darunter eingerückt die Gerätekategorien mit grüner Überschrift – z. B. unter „Smart Home“ Kontaktsensor, Steckdose, Heizkörperthermostat – und darin die Geräte und Gruppen. Alles ist von A bis Z sortiert, „Ohne Kategorie“ steht am Ende. Ein Tipp auf die grüne Überschrift klappt die Kategorie zu, der Doppelpfeil daran klappt alle Geräte darin auf oder zu; die Zahl zeigt, wie viele Einträge darin stehen. Eine Gruppe steht bei der Kategorie, die die meisten ihrer Artikel haben. Bei „Mehrere ändern“ wählt „Alle“ an der grünen Überschrift die ganze Kategorie.",
         "<b>Alles auf- und zuklappen (neu in 2.7):</b> „Alle ausklappen“ und „Alle einklappen“ über der Liste gelten für die Bereiche. Das Doppelpfeil-Zeichen an der Überschrift eines Bereichs klappt alle Geräte und Gruppen darin auf oder zu, „Artikel ausklappen“ und „Artikel einklappen“ in einer geöffneten Gruppe deren Artikel.",
         "<b>Liste durcharbeiten (neu in 2.7):</b> Nach dem Speichern klappt das Gerät zu und bekommt die Marke „✓ gespeichert“. Die Liste bleibt stehen, das nächste Gerät steht gleich darunter – auch wenn das gespeicherte durch einen neuen Bereich an eine andere Stelle gewandert ist. Nur ein neu angelegtes Gerät wird noch angesprungen.",
         "<b>Überschrift automatisch (neu in 2.9):</b> Mit dem Haken „Überschrift automatisch aktualisieren“ unter dem Namen heißt das Gerät immer nach Gerätekategorie, Hersteller und Modell, z. B. „Steckdose Meross mss210p“ – auch wenn du diese Angaben später änderst. Die Anzahl steht davor („4 × …“). Bei neuen Geräten von Hand ist der Haken an; tippst du selbst einen Namen, geht er aus, leerst du das Feld, geht er wieder an. Bei Geräten, die es schon gab oder die aus Vorschlägen und Dokumenten kommen, ist er aus. Für viele auf einmal: „Mehrere ändern“ › „Überschrift“. Dein eigener Name bleibt immer gespeichert: Haken weg, und er steht wieder da.",
@@ -3849,13 +3881,19 @@
       this._darstellen();
     }
 
+    // Bereich (oder eine Gerätekategorie darin, Schlüssel „k:Bereich|Kategorie“) aufklappen; beim Bereich auch seine Kategorien
+    _bereichAuf(b) {
+      this._zu.delete(b);
+      if (!b.startsWith("k:")) for (const k of [...this._zu]) if (k.startsWith(`k:${b}|`)) this._zu.delete(k);
+    }
+
     _a_alleDrin(was, _x, el) {
       const formId = this._form?.id;
       for (const id of (el.dataset.ids || "").split(" ").filter(Boolean)) {
         if (was === "auf") this._offen.add(id);
         else if (id !== formId) this._zuklappen(id); // was gerade bearbeitet wird, bleibt offen
       }
-      if (el.dataset.bereich !== undefined) this._zu.delete(el.dataset.bereich);
+      if (el.dataset.bereich !== undefined) this._bereichAuf(el.dataset.bereich);
       this._darstellen();
     }
 

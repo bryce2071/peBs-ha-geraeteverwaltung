@@ -9,6 +9,8 @@ Home-Assistant-Integration mit Karte: alle Geräte im Haus an einer Stelle.
 - **Packungen:** „Stück je Packung“ (aus dem Titel erkannt, z. B. „3er-Pack“) – die Liste zeigt die Stückzahl, dazu den Stückpreis.
 - **Packung aufteilen:** Ein Eintrag mit mehreren Stück wird auf Knopfdruck zu einzelnen Geräten in einer Gruppe (Preis
   verteilt, Angaben und Dokumente kopiert) – und mit „Wieder zusammenfassen“ zurück. Dienst `geraet`, `aktion: aufteilen`.
+- **Liste in drei Ebenen:** Bereich, darunter eingerückt und farbig abgesetzt die Gerätekategorie, darin Geräte und Gruppen.
+- **Auswahllisten von A bis Z:** alle Auswahllisten sind alphabetisch sortiert.
 - **Auf- und Zuklappen:** alle Bereiche, alle Geräte eines Bereichs, alle Artikel einer Gruppe. Nach dem Speichern bleibt die
   Liste stehen, das nächste Gerät folgt.
 - **Mehrfachauswahl:** Bereich, Gerätekategorie, Standort, Person, Zustand und automatische Überschrift für viele Geräte auf

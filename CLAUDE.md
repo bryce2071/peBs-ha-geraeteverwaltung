@@ -100,6 +100,13 @@
   und Listen mit Suche über `az` bzw. `azVergleich` (deutsch, Groß/klein egal, Umlaute beim Grundbuchstaben, Zahlen
   nach Wert). `auswerten` liefert `bereiche`, `kategorien`, `standorte` und `gruppen` schon sortiert (`logik.az`); die
   feste Reihenfolge von `BEREICHE` gilt nicht mehr. Neue Auswahllisten immer über diese Helfer bauen.
+- Liste in drei Ebenen (ab 2.17.0, Wunsch vom 30.12.2026: oben der Bereich, darunter eingerückt mit anderer
+  Hintergrundfarbe die Gerätekategorie, darin die Artikel): `_listeHtml` bildet je Bereich eine Zwischenebene je
+  Gerätekategorie (`h4.katkopf` grün, `.kat-ebene`/`.kat-inhalt` eingerückt; „Ohne Kategorie“ zuletzt, sonst A bis Z).
+  Eine Gruppe steht bei der häufigsten Kategorie ihrer Artikel (`_katVon`). Zugeklappte Kategorien stehen wie Bereiche in
+  `_zu`, mit dem Schlüssel `k:<Bereich>|<Kategorie>`; `_bereichAuf` öffnet einen Bereich samt seinen Kategorien (Sprung
+  aus anderen Karten, Doppelpfeil). Zahl, orange Claude-Zahl, Doppelpfeil und „Alle“ der Mehrfachauswahl gibt es auf
+  jeder Ebene.
 - Anzahl, Einzelpreis, Gesamtpreis sind im Formular eigene Felder und rechnen gegenseitig mit (`_preisRechnen`).
 - Angaben am aufgeklappten Gerät (ab 2.2.0, Wunsch: „schnell erfassbar fürs Auge“, stärker abgetrennt): jede Angabe ein
   eigenes Kästchen (`.werte > div`, erzeugt von `z()` und `gruppe()` in `_detailsHtml`) – grau hinterlegt, farbiger
