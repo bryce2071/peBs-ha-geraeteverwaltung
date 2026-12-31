@@ -4,7 +4,7 @@ from __future__ import annotations
 
 DOMAIN = "pebs_geraeteverwaltung"
 NAME = "peBs Geräteverwaltung"
-VERSION = "2.20.1"
+VERSION = "2.21.0"
 REPO = "https://github.com/bryce2071/peBs-ha-geraeteverwaltung"
 
 SPEICHER_VERSION = 1
