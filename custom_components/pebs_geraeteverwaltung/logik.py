@@ -1465,3 +1465,69 @@ def diagnose(sp: dict[str, Any], erg: dict[str, Any]) -> dict[str, Any]:
             "mit_name_import": sum(1 for e in sp["geraete"].values() if e["name_import"]),
             "je_bereich": {b: sum(1 for x in erg.get("geraete") or [] if x["bereich"] == b)
                            for b in sorted({x["bereich"] for x in erg.get("geraete") or []})}}
+
+
+# ---------------------------------------------------------------- peBs Assistent „Zu entscheiden“: Gruppen (ab 2.22.0)
+
+GRUPPE_GRUPPEN = "gruppen"
+
+
+def gruppen_entscheidungen(erg: dict[str, Any]) -> dict[str, Any]:
+    """Die Vorschläge „Bestellung mit mehreren Artikeln – als Gruppe zeigen?“ als Gruppe für „Zu entscheiden“ im peBs
+    Assistenten (Wunsch des Nutzers vom 31.12.2026: Fragen stehen nur noch dort). Kennung = Schlüssel des Vorschlags."""
+    je = {x["id"]: x for x in erg.get("geraete") or []}
+    namen = {g["id"]: g.get("name") or "" for g in erg.get("gruppen") or []}
+    eintraege = []
+    for v in erg.get("gruppen_vorschlaege") or []:
+        teile = [je[i] for i in v["ids"] if i in je]
+        if len(teile) < 2:
+            continue
+        teuer = max(teile, key=lambda x: x.get("kaufpreis") or 0)
+        gname = namen.get(v.get("gruppe") or "", "")
+        zeilen = [f"• {x.get('anzeige') or x.get('name') or ''}"
+                  + (f" (schon in „{gname}“)" if gname and x.get("gruppe") == v.get("gruppe") else "") for x in teile]
+        aktionen = []
+        if gname:
+            aktionen.append({"key": "dazu", "name": f"Zu „{gname}“ dazu", "icon": "mdi:plus", "haupt": True})
+        else:
+            aktionen.append({"key": "zusammen", "name": "Zusammenfassen …", "icon": "mdi:package-variant-closed",
+                             "haupt": True, "formular": True})
+        aktionen.append({"key": "nicht", "name": "Einzeln lassen", "icon": "mdi:close"})
+        e: dict[str, Any] = {
+            "id": str(v["key"]), "datum": v.get("kaufdatum") or "",
+            "titel": f"{len(teile)} Artikel aus einer Bestellung – als Gruppe zeigen?",
+            "unter": " · ".join(x for x in (v.get("haendler"), v.get("bestellnummer")) if x),
+            "hinweis": "\n".join(zeilen), "aktionen": aktionen,
+        }
+        if not gname:
+            e["felder"] = [{"key": "name", "name": "Name der Gruppe", "typ": "text", "pflicht": True,
+                            "wert": str(teuer.get("name") or ""), "hinweis": "z. B. Kleiderschrank"}]
+        eintraege.append(e)
+    return {"key": GRUPPE_GRUPPEN, "titel": "Geräte: als Gruppe zeigen?", "icon": "mdi:package-variant-closed-plus",
+            "text": "Bestellungen mit mehreren Artikeln, die in der Geräteverwaltung noch einzeln stehen.\n"
+                    "„Zusammenfassen …“ fragt nach dem Namen und zeigt sie als eine Gruppe; die Geräte selbst ändern "
+                    "sich nicht. „Einzeln lassen“ fragt nicht wieder.\n"
+                    "Welche Teile zu einer Gruppe gehören, änderst du später in der Karte („Gruppe bearbeiten“).",
+            "leer": "Keine offenen Vorschläge.", "eintraege": eintraege, "verworfen": []}
+
+
+def gruppen_entscheiden(sp: dict[str, Any], erg: dict[str, Any], d: dict[str, Any], zeit: str) -> dict[str, Any]:
+    """Antwort aus „Zu entscheiden“ – derselbe Weg wie die Karte (``gruppe_dienst``)."""
+    v = next((x for x in erg.get("gruppen_vorschlaege") or [] if str(x["key"]) == txt(d.get("id"), 80)), None)
+    if v is None:
+        return {"ok": False, "fehler": "Diesen Vorschlag gibt es nicht mehr."}
+    aktion = txt(d.get("aktion"), 20)
+    if aktion == "nicht":
+        return gruppe_dienst(sp, {"aktion": "nicht", "key": v["key"]}, zeit)
+    if aktion == "dazu":
+        if not v.get("gruppe"):
+            return {"ok": False, "fehler": "Zu dieser Bestellung gibt es noch keine Gruppe."}
+        ids = [i for i in v["ids"] if (sp["geraete"].get(i) or {}).get("gruppe") != v["gruppe"]]
+        return gruppe_dienst(sp, {"aktion": "dazu", "id": v["gruppe"], "ids": ids}, zeit)
+    if aktion == "zusammen":
+        name = txt((d.get("werte") or {}).get("name"))
+        if not name:
+            return {"ok": False, "fehler": "Bitte einen Namen für die Gruppe eingeben."}
+        return gruppe_dienst(sp, {"aktion": "speichern", "name": name, "ids": list(v["ids"])}, zeit)
+    return {"ok": False, "fehler": f"Unbekannte Aktion „{aktion}“."}
+

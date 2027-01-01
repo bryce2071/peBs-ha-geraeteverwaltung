@@ -13,7 +13,7 @@
  */
 (() => {
   const TAG = "pebs-geraeteverwaltung-karte";
-  const VERSION = "2.21.0";
+  const VERSION = "2.22.0";
   if (customElements.get(TAG)) return;
   const DOMAIN = "pebs_geraeteverwaltung";
   const HERKUNFT = "peBs Geräteverwaltung";
@@ -3720,9 +3720,29 @@
     }
 
     // Hinweis: Bestellungen mit mehreren Artikeln, die noch einzeln stehen
+    /* ab 2.22.0: Fragen stehen im peBs Assistenten („Persönlicher Assistent“) unter „Zu entscheiden“ – hier bleibt der
+       Hinweis mit Sprung direkt zum Eintrag. Ohne Assistent (oder älter als 1.114) bleibt die Bedienung in der Karte. */
+    _imBerater() {
+      const pa = window.pebsAssistent;
+      return !!(this._d?.admin && pa?.oeffnen && pa.da?.(this._hass) && this._hass?.services?.[DOMAIN]?.assistent_entscheiden);
+    }
+
+    async _a_berater(gruppe, eintrag) {
+      const ok = await window.pebsAssistent?.oeffnen?.(this._hass, { ansicht: "entscheiden", ziel: DOMAIN, gruppe, ...(eintrag ? { eintrag } : {}),
+        zurueck: location.pathname + location.search, zurueckText: "Zurück zur Geräteverwaltung", herkunft: HERKUNFT });
+      if (!ok) this._meldung("Der peBs Assistent ist gerade nicht erreichbar.", true);
+    }
+
     _zusammenHtml() {
       const v = this._d.gruppen_vorschlaege || [];
       if (!v.length || this._suche || this._nur) return "";
+      if (this._imBerater()) {
+        return `<div class="hinweis" data-anker="zusammen"><ha-icon icon="mdi:package-variant-closed-plus"></ha-icon><div><div class="t zeile-knopf" data-aktion="grVorschlaege" role="button">${v.length === 1 ? "Eine Bestellung" : `${v.length} Bestellungen`} mit mehreren Artikeln – als Gruppe zeigen?<ha-icon icon="mdi:chevron-${this._gvAuf ? "up" : "down"}"></ha-icon></div>
+        ${this._gvAuf ? v.map((y) => `<div class="treffer" data-anker="gv:${esc(y.key)}"><div class="klein">${esc([y.haendler, y.kaufdatum && datum(y.kaufdatum), y.bestellnummer].filter(Boolean).join(" · "))}</div>
+          ${y.ids.map((id) => this._geraet(id)).filter(Boolean).map((x) => `<div>• ${esc(anzahlVor(x) + x.anzeige)}</div>`).join("")}
+          <div class="knoepfe"><button class="k mini haupt" data-aktion="berater|gruppen|${esc(y.key)}"><ha-icon icon="mdi:account-tie-voice-outline"></ha-icon>Im Berater entscheiden</button></div></div>`).join("")
+          : `<div class="knoepfe"><button class="k mini haupt" data-aktion="berater|gruppen|${v.length === 1 ? esc(v[0].key) : ""}"><ha-icon icon="mdi:account-tie-voice-outline"></ha-icon>Im Berater entscheiden</button></div>`}</div></div>`;
+      }
       return `<div class="hinweis" data-anker="zusammen"><ha-icon icon="mdi:package-variant-closed-plus"></ha-icon><div><div class="t zeile-knopf" data-aktion="grVorschlaege" role="button">${v.length === 1 ? "Eine Bestellung" : `${v.length} Bestellungen`} mit mehreren Artikeln – als Gruppe zeigen?<ha-icon icon="mdi:chevron-${this._gvAuf ? "up" : "down"}"></ha-icon></div>
         ${this._gvAuf ? v.map((y) => { const g = this._gruppe(y.gruppe); return `<div class="treffer" data-anker="gv:${esc(y.key)}"><div class="klein">${esc([y.haendler, y.kaufdatum && datum(y.kaufdatum), y.bestellnummer].filter(Boolean).join(" · "))}</div>
           ${y.ids.map((id) => this._geraet(id)).filter(Boolean).map((x) => `<div>• ${esc(anzahlVor(x) + x.anzeige)}${g && x.gruppe ? ` <span class="klein">(schon in „${esc(g.name)}“)</span>` : ""}</div>`).join("")}
@@ -4080,6 +4100,7 @@
 
     _hilfeAllgemein() {
       return this._hilfe("allgemein", "Wichtig zu wissen", [
+        "<b>Entscheiden im Persönlichen Assistenten (neu in 2.22):</b> Die Frage „Bestellung mit mehreren Artikeln – als Gruppe zeigen?“ beantwortest du jetzt im peBs Assistenten unter „Zu tun“ › „Zu entscheiden“ („Geräte: als Gruppe zeigen?“): <b>Zusammenfassen …</b> fragt nach dem Namen, <b>Zu „…“ dazu</b> nimmt die Artikel in die vorhandene Gruppe, <b>Einzeln lassen</b> fragt nicht wieder. Hier steht am Hinweis der Knopf <b>Im Berater entscheiden</b> – er springt direkt zu genau dieser Bestellung. Dort stehen auch die „Geräte aus Dokumenten“, bei denen etwas zu klären ist. <b>Hier bleiben:</b> Gruppe bearbeiten, Geräte aufteilen oder zusammenführen, Korrigieren – das sind Korrekturen, keine Fragen. Ohne den Assistenten (oder mit einer Fassung vor 1.114) bleibt alles wie bisher in dieser Karte.",
         "<b>Kleines Fragezeichen am Abschnitt (neu in 2.21):</b> Die Erklärung zu einem einzelnen Abschnitt steht jetzt direkt dort – hinter dem kleinen grünen <b>Fragezeichen</b> rechts in seiner Überschrift (bei „Aufbau der Überschrift“). Tippen öffnet sie grün umrandet direkt darunter, ein zweiter Tipp oder „Zuklappen“ schließt sie. Das große Fragezeichen über der Karte erklärt weiter die Karte als Ganzes.",
         "<b>Fragezeichen und Zahnrad (neu in 2.20):</b> Alle Erklärungen stehen jetzt hinter dem <b>Fragezeichen</b> rechts über der Karte – immer nur die zu dem, was gerade offen ist, und darunter „Allgemein“. Das <b>Zahnrad</b> daneben öffnet die Einstellungen; dort stehen auch die Schalter „Im Menü mitzählen“. Nur die beiden Zeichen öffnen. Der Bereich geht direkt darunter auf (Erklärungen grün, Einstellungen blau umrandet) und lässt sich oben und unten über die Zeile mit dem Pfeil schließen.",
         "<b>Auf- und Zuklappen (neu in 2.20):</b> Jede aufklappbare Zeile zeigt rechts einen Doppelpfeil und reagiert auf ganzer Breite. Ist sie offen, steht an ihrem Ende die Zeile „Zuklappen“; ein Tipp auf die offene Überschrift schließt sie ebenfalls. Neu in 2.20.1: Aufklappbare Zeilen sind hinterlegt (zugeklappt grau, offen hellgrün bzw. in den Einstellungen hellblau) und schmaler, in den Einstellungen gibt es keine Trennlinien und Leerräume mehr vor den Überschriften, und die Versionsnummer steht rechts in der Kopfzeile neben dem Pfeil.",

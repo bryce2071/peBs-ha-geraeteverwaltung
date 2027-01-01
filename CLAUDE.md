@@ -314,3 +314,15 @@ Das Repo ist öffentlich. Seit 6.12.2026 gilt (so für alle peBs-Repos festgeleg
 - Neue Abschnitte mit eigener Erklärung genauso bauen, nicht mit `_hilfe(…)`.
 - Geprüft am 31.12.2026: Baustein für sich im Test-Browser (öffnen, schließen, Neuzeichnen, 40 px Tippfläche), die Karte
   selbst nur mit `node --check` und den Tests – nicht im Bild und nicht im echten Home Assistant.
+
+## Entscheiden im peBs Assistenten: Gruppen-Vorschläge (ab 2.22.0)
+
+- Wunsch des Nutzers (31.12.2026/1.1.2027): Fragen stehen nur noch im Persönlichen Assistenten (peBs Assistent ab
+  1.114.0, „Zu entscheiden“), ein Tipp in der Karte springt direkt zum Eintrag. Neu dort: Gruppe `gruppen` („Geräte:
+  als Gruppe zeigen?“) neben `erkannt` – `logik.gruppen_entscheidungen(erg)` und `logik.gruppen_entscheiden` (Aktionen
+  `zusammen` mit Feld `name`, `dazu`, `nicht` → `gruppe_dienst`); `kern` hängt sie an `assistent_offen` an und leitet
+  `assistent_entscheiden` nach dem Feld `gruppe` weiter. Test: `tests/test_logik.py::test_gruppen_im_assistenten`.
+- Karte: `_imBerater()` (nur Administratoren), `_a_berater(gruppe, eintrag)`; `_zusammenHtml` zeigt mit Assistent
+  statt „Zusammenfassen“/„Einzeln lassen“ den Knopf „Im Berater entscheiden“ (Kennung = Schlüssel des Vorschlags).
+- Es bleiben in der Karte (Linie des Nutzers: Korrekturen sind keine Fragen): Gruppe bearbeiten, Geräte aufteilen,
+  Zusammenführen, Korrigieren, Ort benennen.

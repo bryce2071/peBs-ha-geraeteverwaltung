@@ -164,7 +164,9 @@ class Kern:
             return {"ok": True, "name": NAME, "karte": KARTE_TYP,
                     "treffer": logik.verbund_suchen(self.erg.get("geraete") or [], d.get("bezuege"), KARTE_TYP)}
         if name == "assistent_offen":  # ab 2.10.0: Geräte aus Dokumenten, bei denen etwas zu klären ist
-            return {"ok": True, "name": NAME, "gruppen": erkannt.offen(self.sp) if admin else []}
+            self._lesen()  # ab 2.22.0: dazu die Gruppen-Vorschläge („als Gruppe zeigen?“)
+            return {"ok": True, "name": NAME,
+                    "gruppen": [*erkannt.offen(self.sp), logik.gruppen_entscheidungen(self.erg)] if admin else []}
         if name == "diagnose":
             return {**logik.diagnose(self.sp, self.erg), "version": VERSION, "stand": self.stand["zeit"],
                     "fehler": self.stand["fehler"], "ha": len(self.ha), "fritz": len(self.netz),
@@ -208,7 +210,11 @@ class Kern:
         elif name == "geraete_erkannt":  # der peBs Assistent meldet die Geräte eines ausgewerteten Dokuments
             erg = erkannt.verarbeiten(self.sp, d, zeit)
         elif name == "assistent_entscheiden":
-            erg = erkannt.entscheiden(self.sp, d, zeit)
+            if logik.txt(d.get("gruppe"), 40) == logik.GRUPPE_GRUPPEN:  # ab 2.22.0
+                self._lesen()
+                erg = logik.gruppen_entscheiden(self.sp, self.erg, d, zeit)
+            else:
+                erg = erkannt.entscheiden(self.sp, d, zeit)
         elif name == "verbund_korrektur":
             erg, geaendert = erkannt.korrektur(self.sp, d, zeit)
             if not geaendert:

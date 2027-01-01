@@ -441,3 +441,18 @@ def test_name_beim_import():
     assert L.import_nachtragen(alt, HA) and not L.import_nachtragen(alt, HA)
     assert [alt["geraete"][i]["name_import"] for i in ("vaa1", "vaa2", "vaa3")] == ["Musterdose", "Pumpe aus Rechnung", ""]
     assert L.titel_auto(alt["geraete"]["vaa1"], "{Name beim Import}") == "Musterdose"
+
+
+def test_gruppen_im_assistenten():
+    """Ab 2.22.0: „als Gruppe zeigen?“ steht im peBs Assistenten – erfundene Geräte."""
+    erg = {"geraete": [{"id": "a", "name": "Schrank", "anzeige": "Schrank", "kaufpreis": 300, "gruppe": ""},
+                       {"id": "b", "name": "Griff", "anzeige": "Griff", "kaufpreis": 5, "gruppe": ""}],
+           "gruppen": [], "gruppen_vorschlaege": [{"key": "b123", "bestellnummer": "123", "haendler": "Musterladen",
+                                                   "kaufdatum": "2026-11-01", "gruppe": "", "ids": ["a", "b"]}]}
+    g = L.gruppen_entscheidungen(erg)
+    e = g["eintraege"][0]
+    assert g["key"] == "gruppen" and e["id"] == "b123" and e["felder"][0]["wert"] == "Schrank"
+    assert [a["key"] for a in e["aktionen"]] == ["zusammen", "nicht"] and "• Griff" in e["hinweis"]
+    assert L.gruppen_entscheiden({}, erg, {"id": "x", "aktion": "nicht"}, "")["ok"] is False
+    assert "Namen" in L.gruppen_entscheiden({}, erg, {"id": "b123", "aktion": "zusammen", "werte": {}}, "")["fehler"]
+
