@@ -13,7 +13,7 @@
  */
 (() => {
   const TAG = "pebs-geraeteverwaltung-karte";
-  const VERSION = "2.26.0";
+  const VERSION = "2.27.0";
   if (customElements.get(TAG)) return;
   const DOMAIN = "pebs_geraeteverwaltung";
   const HERKUNFT = "peBs Geräteverwaltung";
@@ -30,6 +30,11 @@
   // ------------------------------------------------------------------ Hilfen
   const ok = (v) => typeof v === "number" && Number.isFinite(v);
   const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
+  /* Groß ansehen, zoomen und drucken in der gemeinsamen Ansicht des peBs Assistenten (ab dessen 1.122.0; gleich in allen
+     peBs-Karten): Merkmal für einen Link, Knopf oder ein Bild, den Tipp fängt der Assistent ab. Ohne ihn bleibt ein Link ein
+     gewöhnlicher Link; Knöpfe nur zeigen, wenn pebsAnsehenDa(). */
+  const pebsAnsehen = (o) => ` data-pebs-ansehen="${esc(JSON.stringify(o))}"`;
+  const pebsAnsehenDa = () => typeof window.pebsAssistent?.ansehen === "function";
   const nf = {};
   const zahlF = (v, d = 2) => {
     if (!ok(v)) return "–";
@@ -4694,6 +4699,7 @@
       return this._hilfe("allgemein", "Wichtig zu wissen", [
         "<b>Dokument neu laden (neu in 2.26):</b> Lädt ein Dokument, steht „Neu laden“ daneben: Das lädt nur dieses eine neu – alles andere bleibt offen und an seiner Stelle. Ist es schon zu sehen, macht das der Knopf ⟳ in der Leiste darüber. Kommt 20 Sekunden lang nichts an, bricht die Karte den hängenden Abruf ab und versucht es von selbst noch einmal (dann 40, zuletzt 90 Sekunden) und schreibt dazu, woran es hing: „Anmelden“ (Home Assistant), „Abholen“ (Paperless bzw. die Verbindung) oder „Öffnen“ (das PDF auf diesem Gerät).",
         "<b>Mit zwei Fingern zoomen (neu in 2.25):</b> Jede Datei, die du hier ansiehst (PDF, Foto, Kassenzettel), lässt sich mit zwei Fingern größer und kleiner ziehen; die Stelle zwischen den Fingern bleibt stehen, mit einem Finger schiebst du den Ausschnitt. Ein PDF wird nach dem Loslassen scharf nachgezeichnet, die Lupen-Knöpfe und die Prozentzahl gehen mit. Am Rechner: Strg + Mausrad. Gezoomt wird nur die Datei in ihrem Rahmen, nicht die ganze Seite.",
+        "<b>Groß ansehen und drucken (neu in 2.27):</b> Über jeder Datei, die du hier ansiehst, steht jetzt „Drucken“. Es öffnet sie groß mit den Druckangaben. Dort gibt es Plus und Minus, zwei Finger zum Zoomen und „Drucken“: Das schickt es direkt an den Drucker zu Hause (Schwarzweiß voreingestellt; Farbe, Seiten und Exemplare wählst du vorher), gespeichert wird nichts. Das Kreuz oder die Zurück-Taste schließt die Ansicht, du bist wieder an derselben Stelle. Braucht den peBs Assistenten (ab 1.122).",
         "<b>Entscheiden im Persönlichen Assistenten (neu in 2.22):</b> Die Frage „Bestellung mit mehreren Artikeln – als Gruppe zeigen?“ beantwortest du jetzt im peBs Assistenten unter „Zu tun“ › „Zu entscheiden“ („Geräte: als Gruppe zeigen?“): <b>Zusammenfassen …</b> fragt nach dem Namen, <b>Zu „…“ dazu</b> nimmt die Artikel in die vorhandene Gruppe, <b>Einzeln lassen</b> fragt nicht wieder. Hier steht am Hinweis der Knopf <b>Im Berater entscheiden</b> – er springt direkt zu genau dieser Bestellung. Dort stehen auch die „Geräte aus Dokumenten“, bei denen etwas zu klären ist. <b>Hier bleiben:</b> Gruppe bearbeiten, Geräte aufteilen oder zusammenführen, Korrigieren – das sind Korrekturen, keine Fragen. Ohne den Assistenten (oder mit einer Fassung vor 1.114) bleibt alles wie bisher in dieser Karte.",
         "<b>Kleines Fragezeichen am Abschnitt (neu in 2.21):</b> Die Erklärung zu einem einzelnen Abschnitt steht jetzt direkt dort – hinter dem kleinen grünen <b>Fragezeichen</b> rechts in seiner Überschrift (bei „Aufbau der Überschrift“). Tippen öffnet sie grün umrandet direkt darunter, ein zweiter Tipp oder „Zuklappen“ schließt sie. Das große Fragezeichen über der Karte erklärt weiter die Karte als Ganzes.",
         "<b>Fragezeichen und Zahnrad (neu in 2.20):</b> Alle Erklärungen stehen jetzt hinter dem <b>Fragezeichen</b> rechts über der Karte – immer nur die zu dem, was gerade offen ist, und darunter „Allgemein“. Das <b>Zahnrad</b> daneben öffnet die Einstellungen; dort stehen auch die Schalter „Im Menü mitzählen“. Nur die beiden Zeichen öffnen. Der Bereich geht direkt darunter auf (Erklärungen grün, Einstellungen blau umrandet) und lässt sich oben und unten über die Zeile mit dem Pfeil schließen.",
@@ -4861,12 +4867,20 @@
       }, `${neu}<button class="k mini" data-ansicht="zu" title="Schließen"><ha-icon icon="mdi:close"></ha-icon></button>`);
     }
 
+    /* Titel für den Druckauftrag: das Dokument selbst bzw. ein Treffer der Suche */
+    _ansichtTitel(v) {
+      const [id, pid] = v.key.split(":");
+      const gleich = (d) => String(d.paperless_id) === pid;
+      return (this._geraet(id)?.dokumente || []).find(gleich)?.titel || (this._suchen?.get?.(id)?.treffer || []).find(gleich)?.titel || `Dokument ${pid}`;
+    }
+
     _ansichtLeiste(v) {
       return `<div class="knoepfe">
         <button class="k mini" data-ansicht="kleiner" title="Kleiner" ${v.zoom <= ZOOM[0] ? "disabled" : ""}><ha-icon icon="mdi:magnify-minus-outline"></ha-icon></button>
         <span class="klein">${Math.round(v.zoom * 100)} %</span>
         <button class="k mini" data-ansicht="groesser" title="Größer" ${v.zoom >= ZOOM[ZOOM.length - 1] ? "disabled" : ""}><ha-icon icon="mdi:magnify-plus-outline"></ha-icon></button>
         ${v.pdf && v.seiten > 1 ? `<span class="klein">${Math.min(v.bis, v.seiten)} von ${v.seiten} Seiten</span>` : ""}
+        ${pebsAnsehenDa() ? `<button class="k mini"${pebsAnsehen({ pfad: `${BELEG_URL}/${v.pid}`, titel: this._ansichtTitel(v), drucken: true })} title="Auf dem Drucker zu Hause ausdrucken"><ha-icon icon="mdi:printer-outline"></ha-icon>Drucken</button>` : ""}
         <button class="k mini" data-ansicht="oeffnen" title="In eigenem Fenster öffnen"><ha-icon icon="mdi:open-in-new"></ha-icon>Öffnen</button>
         <button class="k mini" data-ansicht="neu" title="Nur dieses Dokument neu laden"><ha-icon icon="mdi:refresh"></ha-icon></button>
         <button class="k mini" data-ansicht="zu" title="Schließen"><ha-icon icon="mdi:close"></ha-icon></button>
