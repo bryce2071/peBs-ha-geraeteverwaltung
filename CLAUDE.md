@@ -342,3 +342,10 @@ Das Repo ist öffentlich. Seit 6.12.2026 gilt (so für alle peBs-Repos festgeleg
   `data-pebs-aw-schmal` (nur so breit wie der Text).
 - Die Gerätekategorie (`_katHtml`) ist die ältere, eigene Fassung derselben Bedienung und bleibt, wie sie ist.
 - Geprüft am 1.1.2027: der Baustein allein im Test-Browser (Handybreite); diese Karte nicht im Bild.
+
+## Jede Frage bringt ihre Belege mit (ab 2.24.0)
+
+- Regel des Nutzers vom 2.1.2027 für alle peBs-Integrationen: Was er entscheiden soll, muss er dort ansehen können, wo er
+  entscheidet – Dokumente, Buchungen, Messwerte, Quellen. Kein „ansehen in der Karte“, kein bloßer Dateiname; und erst
+  selbst nachsehen, dann fragen. Neue Fragen ohne Belege nicht ausliefern (Prüfung: `pebs_assistent.fragen_pruefen`).
+- „Als Gruppe zeigen?“ (`logik.gruppen_entscheidungen`): je Artikel eine Zeile in `details` mit Preis, Angaben und Beleg.

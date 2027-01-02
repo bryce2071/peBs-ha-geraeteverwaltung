@@ -1498,6 +1498,16 @@ def gruppen_entscheidungen(erg: dict[str, Any]) -> dict[str, Any]:
             "titel": f"{len(teile)} Artikel aus einer Bestellung – als Gruppe zeigen?",
             "unter": " · ".join(x for x in (v.get("haendler"), v.get("bestellnummer")) if x),
             "hinweis": "\n".join(zeilen), "aktionen": aktionen,
+            # ab 2.24.0: jeder Artikel mit Preis und seinem Beleg zum Öffnen
+            "details": [{"id": f"g:{x['id']}", "datum": x.get("kaufdatum") or "", "titel": x.get("anzeige") or x.get("name") or "",
+                         "betrag": x.get("kaufpreis"),
+                         "angaben": [[n, str(x[f])] for n, f in (("Hersteller", "hersteller"), ("Modell", "modell"),
+                                                                ("Standort", "standort"), ("Kategorie", "kategorie"))
+                                     if x.get(f)],
+                         **({"paperless_id": x["dokumente"][0]["paperless_id"]} if x.get("dokumente") else {})}
+                        for x in teile],
+            "details_titel": f"{len(teile)} Artikel mit Beleg",
+            **({"bezuege": [f"bestellnr:{v['bestellnummer']}"]} if v.get("bestellnummer") else {}),
         }
         if not gname:
             e["felder"] = [{"key": "name", "name": "Name der Gruppe", "typ": "text", "pflicht": True,
