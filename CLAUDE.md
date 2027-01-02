@@ -244,6 +244,17 @@ Das Repo ist öffentlich. Seit 6.12.2026 gilt (so für alle peBs-Repos festgeleg
 - Tests, Beispiele und Kommentare nur mit erfundenen Namen und Orten (z. B. „Musterstadt“): keine echten Namen,
   Adressen, Koordinaten, Kennzeichen, Vertrags- oder Versichertennummern, Zugangsdaten oder Messwerte.
 
+## Mit zwei Fingern zoomen (ab 2.25, gemeinsamer Baustein)
+
+- Wunsch des Nutzers vom 2.1.2027: jede angezeigte oder geöffnete Datei (PDF, Bild, Foto) mit zwei Fingern größer und kleiner
+  ziehen – Regel für alle peBs-Karten, auch für neue Stellen, die eine Datei zeigen.
+- Baustein `PebsZoom` (steht vor „✕ zum Leeren“, Beschreibung in seinem Kopf) – gleich in Geräteverwaltung, Garantieablaufliste,
+  Krankenkassenleistungen, Fahrtenbuch, Hausanalyse, Medikamente (Dexcom-Teil) und News; Änderungen überall mitziehen. Der
+  peBs Assistent hat seit 1.120.0 ein eigenes Verfahren (`_fingerZoom`) mit gleichem Verhalten: 50 bis 500 %, knapp neben
+  100 % rastet es ein, die Stelle zwischen den Fingern bleibt stehen.
+- Hier: Rahmen `.ansicht .seiten`, Zoom in `v.zoom` (`_ansichtZu`, `_zoomVonHand`); Bilder rechnen über `calc(min(100%, 640px) * Zoom)`.
+- Erklärt zugeklappt unter „Wichtig zu wissen“ (Punkt „Mit zwei Fingern zoomen“).
+
 ## ✕ zum Leeren (gemeinsamer Baustein)
 
 - Regel für alle peBs-Karten (Wunsch des Nutzers vom 8.12.2026): in jedem Eingabe- und Suchfeld ein ✕ zum Löschen des
