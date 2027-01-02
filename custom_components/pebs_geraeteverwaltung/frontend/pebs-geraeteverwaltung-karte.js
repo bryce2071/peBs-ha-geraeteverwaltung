@@ -13,7 +13,7 @@
  */
 (() => {
   const TAG = "pebs-geraeteverwaltung-karte";
-  const VERSION = "2.25.0";
+  const VERSION = "2.26.0";
   if (customElements.get(TAG)) return;
   const DOMAIN = "pebs_geraeteverwaltung";
   const HERKUNFT = "peBs Geräteverwaltung";
@@ -1595,6 +1595,181 @@
       }, { passive: false });
     },
   };
+
+  // ------------------------------------------------------------------ Dokument laden, ohne hängen zu bleiben (gemeinsamer Baustein)
+  // Gleich in allen peBs-Karten, die Dokumente selbst anzeigen (Wunsch des Nutzers vom 2.1.2027: Ein Dokument blieb öfter bei
+  // „Wird geladen …“ stehen, und nur das Neuladen der ganzen Seite half – danach war alles zu, was offen war).
+  // Ursache: Der Abruf hatte keine Zeitgrenze, hing er, hing er für immer – auch nach Zu- und Aufklappen, und er hielt eine der
+  // wenigen gleichzeitigen Verbindungen des Browsers besetzt. Deshalb:
+  //   - „Neu laden“ steht beim Laden daneben und lädt nur dieses Dokument neu; nichts klappt zu, nichts rollt weg.
+  //   - Kommt STUFEN[n] Sekunden lang nichts an, bricht der Baustein den Abruf wirklich ab und versucht es von selbst noch einmal.
+  //     Solange Daten ankommen, läuft er weiter (große Dateien, langsames Netz). War das Gerät im Schlaf, beginnt er neu.
+  //   - Nach dem letzten Versuch steht da, woran es hing (Anmelden, Abholen, Öffnen) – mit „Neu laden“.
+  // Einbinden: PebsLaden.los(c, arbeit, fehler, knopf) und beim Entfernen der Vorschau PebsLaden.stopp(c).
+  //   c       Objekt der Vorschau mit c.el (das Element bleibt beim Neuzeichnen bestehen); der Baustein merkt sich c.laden
+  //   arbeit  async (v) → PebsLaden.holen(v, hass, pfad) → {typ, daten}, PebsLaden.pdf(v, basis, stand, daten) → PDF;
+  //           vor dem Zeichnen v.fertig() aufrufen – das Zeichnen selbst hat keine Zeitgrenze
+  //   fehler  (err) → Anzeige der Karte; err.haengt ist true, wenn auch der letzte Versuch hing
+  //   knopf   HTML des Knopfs „Neu laden“ im Stil der Karte
+  const PebsLaden = {
+    STUFEN: [20, 40, 90], // Sekunden ohne Lebenszeichen je Versuch
+    SCHLAF: 10, // so viele Sekunden zwischen zwei Takten: das Gerät war im Schlaf
+    PAUSE: 1500, // Millisekunden bis zum nächsten Versuch, wenn die Verbindung abgerissen ist
+    _bib: null,
+    _bibNr: 0,
+    STIL: `<style>.pebs-laden { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; padding: 8px 4px; font-size: 13.5px; color: var(--secondary-text-color); }
+      .pebs-laden > ha-icon { --mdc-icon-size: 20px; flex: none; animation: pebs-laden-dreht 1.1s linear infinite; } .pebs-laden-text { min-width: 9em; }
+      @keyframes pebs-laden-dreht { to { transform: rotate(360deg); } }</style>`,
+
+    async los(c, arbeit, fehler, knopf = "") {
+      PebsLaden.stopp(c);
+      const lauf = { v: null };
+      c.laden = lauf;
+      const hoehe = c.el.offsetHeight; // beim Neuladen die Höhe halten, damit darunter nichts springt
+      if (hoehe > 80) c.el.style.minHeight = `${hoehe}px`;
+      // einmal aufgebaut, danach ändert sich nur der Text – sonst ginge ein Tipp auf den Knopf ins Leere
+      c.el.innerHTML = `${PebsLaden.STIL}<div class="pebs-laden"><ha-icon icon="mdi:loading"></ha-icon><span class="pebs-laden-text">Wird geladen …</span>${knopf}</div>`;
+      let hing = "";
+      for (let nr = 0; ; nr += 1) {
+        const v = PebsLaden._versuch(c, nr, hing);
+        lauf.v = v;
+        try {
+          await Promise.race([arbeit(v), v.haengt]);
+          v.ende(false);
+          if (c.laden === lauf) { c.laden = null; c.el.style.minHeight = ""; }
+          return;
+        } catch (err) {
+          v.ende(true);
+          if (c.laden !== lauf) return; // neu gestartet oder geschlossen
+          // Verbindung abgerissen: „Failed to fetch“ bzw. Websocket von Home Assistant getrennt (Fehlercode 3)
+          const netz = (err instanceof TypeError && v.was === "Abholen") || (err?.error?.code ?? err?.code) === 3;
+          if (err?.geweckt) { nr = -1; hing = ""; continue; }
+          if ((err?.haengt || netz) && nr < PebsLaden.STUFEN.length - 1) {
+            hing = netz ? "Verbindung abgerissen" : `Hing beim ${v.was}`;
+            if (netz) await new Promise((ok) => { setTimeout(ok, PebsLaden.PAUSE); });
+            if (c.laden !== lauf) return;
+            continue;
+          }
+          c.laden = null;
+          c.el.style.minHeight = "";
+          fehler(netz ? new Error(`Die Verbindung ist beim ${v.was} abgerissen.`) : err);
+          return;
+        }
+      }
+    },
+
+    /* Laufenden Versuch wirklich abbrechen (Vorschau geschlossen oder neu gestartet). */
+    stopp(c) {
+      const lauf = c?.laden;
+      if (!lauf) return;
+      c.laden = null;
+      lauf.v?.ende(true);
+    },
+
+    _versuch(c, nr, hing) {
+      const abbruch = new AbortController();
+      const beginn = Date.now();
+      let takt = 0;
+      let letzter = beginn;
+      const v = {
+        nr, signal: abbruch.signal, was: "Anmelden", zeit: beginn, hat: 0, von: 0, tot: false, weg: [],
+        lebt() { if (v.tot) throw new Error("abgebrochen"); v.zeit = Date.now(); },
+        schritt(was) { v.lebt(); v.was = was; },
+        fertig() { v.lebt(); clearInterval(takt); },
+        ende(abbrechen) {
+          clearInterval(takt);
+          if (v.tot) return;
+          v.tot = true;
+          if (!abbrechen) return;
+          try { abbruch.abort(); } catch (_err) { /* schon fertig */ }
+          for (const f of v.weg) { try { f(); } catch (_err) { /* egal */ } }
+        },
+      };
+      v.haengt = new Promise((_ok, nein) => {
+        takt = setInterval(() => {
+          const jetzt = Date.now();
+          const pause = (jetzt - letzter) / 1000;
+          letzter = jetzt;
+          if (document.hidden) { v.zeit = jetzt; return; } // im Hintergrund läuft die Zeit nicht
+          if (pause > PebsLaden.SCHLAF) { nein(Object.assign(new Error("geweckt"), { geweckt: true })); return; }
+          if ((jetzt - v.zeit) / 1000 >= PebsLaden.STUFEN[nr]) {
+            nein(Object.assign(new Error(`Es kam auch beim ${nr + 1}. Versuch nichts mehr an (hing beim ${v.was}).`), { haengt: true }));
+            return;
+          }
+          const el = c.el.querySelector(".pebs-laden-text");
+          if (!el) return;
+          const s = Math.round((jetzt - beginn) / 1000);
+          const mb = (b) => (b / 1048576).toLocaleString("de-DE", { minimumFractionDigits: 1, maximumFractionDigits: 1 });
+          const stand = v.hat > 524288 ? ` ${mb(v.hat)}${v.von > v.hat ? ` von ${mb(v.von)}` : ""} MB` : s >= 3 ? ` ${s} s` : "";
+          el.textContent = nr ? `${hing} – ${nr + 1}. Versuch …${stand}` : `Wird geladen …${stand}`;
+        }, 1000);
+      });
+      v.haengt.catch(() => { /* wertet los() aus */ });
+      return v;
+    },
+
+    /* Datei über einen signierten Link holen (gilt eine Stunde – nie kürzer, sonst sperrt Home Assistant die Adresse). */
+    async holen(v, hass, pfad) {
+      v.schritt("Anmelden");
+      const s = await hass.callWS({ type: "auth/sign_path", path: pfad, expires: 3600 });
+      v.schritt("Abholen");
+      const antwort = await fetch(s.path, { signal: v.signal });
+      v.lebt();
+      if (!antwort.ok) {
+        const text = (await antwort.text().catch(() => "")).trim().slice(0, 200);
+        throw new Error(text && !text.startsWith("<") ? text : `Fehler ${antwort.status}`);
+      }
+      const typ = (antwort.headers.get("Content-Type") || "").split(";")[0].trim().toLowerCase();
+      if (!antwort.body?.getReader) {
+        const daten = new Uint8Array(await antwort.arrayBuffer());
+        v.schritt("Öffnen");
+        return { typ, daten };
+      }
+      v.von = antwort.headers.get("Content-Encoding") ? 0 : Number(antwort.headers.get("Content-Length")) || 0;
+      const leser = antwort.body.getReader();
+      const teile = [];
+      for (;;) {
+        const { done, value } = await leser.read();
+        v.lebt();
+        if (done) break;
+        teile.push(value);
+        v.hat += value.length;
+      }
+      const daten = new Uint8Array(v.hat);
+      let stelle = 0;
+      for (const t of teile) { daten.set(t, stelle); stelle += t.length; }
+      v.schritt("Öffnen");
+      return { typ, daten };
+    },
+
+    /* PDF mit pdf.js öffnen. Hing schon das Laden von pdf.js, holt der nächste Versuch es unter neuer Adresse – der Browser
+       gäbe für dieselbe sonst denselben hängenden Abruf zurück. */
+    async pdf(v, basis, stand, daten) {
+      if (!PebsLaden._bib) {
+        const neu = PebsLaden._bibNr ? `&n=${PebsLaden._bibNr}` : "";
+        const b = { da: false };
+        b.lib = import(`${basis}pdf.min.js?v=${stand}${neu}`).then((m) => {
+          m.GlobalWorkerOptions.workerSrc = `${basis}pdf.worker.min.js?v=${stand}${neu}`;
+          b.da = true;
+          return m;
+        });
+        b.weg = () => { if (PebsLaden._bib === b && !b.da) { PebsLaden._bib = null; PebsLaden._bibNr += 1; } };
+        b.lib.catch(b.weg);
+        PebsLaden._bib = b;
+      }
+      const b = PebsLaden._bib;
+      v.weg.push(b.weg);
+      const lib = await b.lib;
+      v.schritt("Öffnen");
+      const aufgabe = lib.getDocument({ data: daten, wasmUrl: `${basis}wasm/`, useSystemFonts: true, enableXfa: false });
+      v.weg.push(() => { Promise.resolve(aufgabe.destroy()).catch(() => { /* egal */ }); });
+      const pdf = await aufgabe.promise;
+      v.lebt();
+      v.weg = []; // ab jetzt gehört das PDF der Karte
+      return pdf;
+    },
+  };
+  // ------------------------------------------------------------------ Ende „Dokument laden, ohne hängen zu bleiben“
 
   // ------------------------------------------------------------------ ✕ zum Leeren (gleich in allen peBs-Karten)
   // Jedes Eingabe- und Suchfeld (Text, Zahl, Suche, E-Mail, Telefon, Passwort, mehrzeilig) zeigt rechts ein ✕, sobald etwas
@@ -4517,6 +4692,7 @@
 
     _hilfeAllgemein() {
       return this._hilfe("allgemein", "Wichtig zu wissen", [
+        "<b>Dokument neu laden (neu in 2.26):</b> Lädt ein Dokument, steht „Neu laden“ daneben: Das lädt nur dieses eine neu – alles andere bleibt offen und an seiner Stelle. Ist es schon zu sehen, macht das der Knopf ⟳ in der Leiste darüber. Kommt 20 Sekunden lang nichts an, bricht die Karte den hängenden Abruf ab und versucht es von selbst noch einmal (dann 40, zuletzt 90 Sekunden) und schreibt dazu, woran es hing: „Anmelden“ (Home Assistant), „Abholen“ (Paperless bzw. die Verbindung) oder „Öffnen“ (das PDF auf diesem Gerät).",
         "<b>Mit zwei Fingern zoomen (neu in 2.25):</b> Jede Datei, die du hier ansiehst (PDF, Foto, Kassenzettel), lässt sich mit zwei Fingern größer und kleiner ziehen; die Stelle zwischen den Fingern bleibt stehen, mit einem Finger schiebst du den Ausschnitt. Ein PDF wird nach dem Loslassen scharf nachgezeichnet, die Lupen-Knöpfe und die Prozentzahl gehen mit. Am Rechner: Strg + Mausrad. Gezoomt wird nur die Datei in ihrem Rahmen, nicht die ganze Seite.",
         "<b>Entscheiden im Persönlichen Assistenten (neu in 2.22):</b> Die Frage „Bestellung mit mehreren Artikeln – als Gruppe zeigen?“ beantwortest du jetzt im peBs Assistenten unter „Zu tun“ › „Zu entscheiden“ („Geräte: als Gruppe zeigen?“): <b>Zusammenfassen …</b> fragt nach dem Namen, <b>Zu „…“ dazu</b> nimmt die Artikel in die vorhandene Gruppe, <b>Einzeln lassen</b> fragt nicht wieder. Hier steht am Hinweis der Knopf <b>Im Berater entscheiden</b> – er springt direkt zu genau dieser Bestellung. Dort stehen auch die „Geräte aus Dokumenten“, bei denen etwas zu klären ist. <b>Hier bleiben:</b> Gruppe bearbeiten, Geräte aufteilen oder zusammenführen, Korrigieren – das sind Korrekturen, keine Fragen. Ohne den Assistenten (oder mit einer Fassung vor 1.114) bleibt alles wie bisher in dieser Karte.",
         "<b>Kleines Fragezeichen am Abschnitt (neu in 2.21):</b> Die Erklärung zu einem einzelnen Abschnitt steht jetzt direkt dort – hinter dem kleinen grünen <b>Fragezeichen</b> rechts in seiner Überschrift (bei „Aufbau der Überschrift“). Tippen öffnet sie grün umrandet direkt darunter, ein zweiter Tipp oder „Zuklappen“ schließt sie. Das große Fragezeichen über der Karte erklärt weiter die Karte als Ganzes.",
@@ -4634,9 +4810,7 @@
       if (!auf) {
         const v = this._ansichten.get(key);
         if (v) {
-          for (const t of v.aufgaben || []) { try { t.cancel(); } catch (_e) { /* egal */ } }
-          try { v.pdf?.destroy?.(); } catch (_e) { /* egal */ }
-          if (v.bild) URL.revokeObjectURL(v.bild);
+          this._ansichtLeeren(v);
           v.el.remove();
         }
         this._ansichten.delete(key);
@@ -4645,7 +4819,6 @@
       if (!jetzt) {
         const el = document.createElement("div");
         el.className = "ansicht";
-        el.innerHTML = `<div class="klein"><ha-icon icon="mdi:timer-sand"></ha-icon> Dokument wird geladen …</div>`;
         el.addEventListener("click", (ev) => {
           const k = ev.target.closest("[data-ansicht]");
           if (k) { ev.stopPropagation(); this._ansichtAktion(key, k.dataset.ansicht); }
@@ -4655,40 +4828,37 @@
       return true;
     }
 
-    async _pdfLib() {
-      if (!GeraeteKarte._pdfjs) {
-        GeraeteKarte._pdfjs = import(`${PDFJS_BASIS}pdf.min.js?v=${PDFJS_STAND}`).then((m) => {
-          m.GlobalWorkerOptions.workerSrc = `${PDFJS_BASIS}pdf.worker.min.js?v=${PDFJS_STAND}`;
-          return m;
-        }).catch((err) => { GeraeteKarte._pdfjs = null; throw err; });
-      }
-      return GeraeteKarte._pdfjs;
+    _ansichtLeeren(v) {
+      PebsLaden.stopp(v); // ein noch laufender Abruf hielte sonst eine Verbindung besetzt
+      for (const t of v.aufgaben || []) { try { t.cancel(); } catch (_e) { /* egal */ } }
+      try { v.pdf?.destroy?.(); } catch (_e) { /* egal */ }
+      if (v.bild) URL.revokeObjectURL(v.bild);
+      Object.assign(v, { aufgaben: [], pdf: null, bild: "", fehler: "", lauf: (v.lauf || 0) + 1 });
     }
 
+    // Ab 2.26 über den Baustein PebsLaden: mit Zeitgrenze, neuem Versuch von selbst und „Neu laden“ nur für dieses Dokument
     async _ansichtLaden(v) {
-      try {
-        const s = await this._hass.callWS({ type: "auth/sign_path", path: `${BELEG_URL}/${v.pid}`, expires: 3600 });
-        const antwort = await fetch(s.path);
-        if (!antwort.ok) throw new Error((await antwort.text().catch(() => "")).slice(0, 200) || `Fehler ${antwort.status}`);
-        const typ = (antwort.headers.get("Content-Type") || "").split(";")[0].trim().toLowerCase();
-        const daten = new Uint8Array(await antwort.arrayBuffer());
+      const neu = `<button class="k mini" data-ansicht="neu" title="Nur dieses Dokument neu laden"><ha-icon icon="mdi:refresh"></ha-icon>Neu laden</button>`;
+      await PebsLaden.los(v, async (l) => {
+        const { typ, daten } = await PebsLaden.holen(l, this._hass, `${BELEG_URL}/${v.pid}`);
         const istPdf = typ === "application/pdf" || (daten[0] === 0x25 && daten[1] === 0x50 && daten[2] === 0x44 && daten[3] === 0x46);
         if (/^image\/(png|jpe?g|gif|webp|bmp)$/.test(typ)) {
+          l.fertig();
           v.bild = URL.createObjectURL(new Blob([daten], { type: typ }));
           v.el.innerHTML = `${this._ansichtLeiste(v)}<div class="seiten passt"><img src="${v.bild}" alt="Dokument"></div>`;
           this._bildZoom(v);
           return;
         }
         if (!istPdf) throw new Error("Diese Datei lässt sich hier nicht anzeigen – bitte „Öffnen“.");
-        const lib = await this._pdfLib();
-        v.pdf = await lib.getDocument({ data: daten, wasmUrl: `${PDFJS_BASIS}wasm/`, useSystemFonts: true, enableXfa: false }).promise;
+        v.pdf = await PebsLaden.pdf(l, PDFJS_BASIS, PDFJS_STAND, daten);
+        l.fertig();
         v.seiten = v.pdf.numPages;
         await this._pdfZeichnen(v);
-      } catch (err) {
+      }, (err) => {
         const pw = err?.name === "PasswordException";
         v.fehler = pw ? "Das PDF ist mit einem Passwort geschützt – im eigenen Fenster fragt der Browser danach." : (err?.message || String(err));
-        v.el.innerHTML = `<div class="hinweis fehler"><ha-icon icon="mdi:alert-outline"></ha-icon><div>Dokument lässt sich hier nicht zeigen: ${esc(v.fehler)}<div class="knoepfe"><button class="k mini" data-ansicht="oeffnen"><ha-icon icon="mdi:open-in-new"></ha-icon>In eigenem Fenster öffnen</button><button class="k mini" data-ansicht="zu"><ha-icon icon="mdi:close"></ha-icon>Schließen</button></div></div></div>`;
-      }
+        v.el.innerHTML = `<div class="hinweis fehler"><ha-icon icon="mdi:alert-outline"></ha-icon><div>Dokument lässt sich hier nicht zeigen: ${esc(v.fehler)}<div class="knoepfe">${pw ? "" : neu}<button class="k mini" data-ansicht="oeffnen"><ha-icon icon="mdi:open-in-new"></ha-icon>In eigenem Fenster öffnen</button><button class="k mini" data-ansicht="zu"><ha-icon icon="mdi:close"></ha-icon>Schließen</button></div></div></div>`;
+      }, `${neu}<button class="k mini" data-ansicht="zu" title="Schließen"><ha-icon icon="mdi:close"></ha-icon></button>`);
     }
 
     _ansichtLeiste(v) {
@@ -4698,6 +4868,7 @@
         <button class="k mini" data-ansicht="groesser" title="Größer" ${v.zoom >= ZOOM[ZOOM.length - 1] ? "disabled" : ""}><ha-icon icon="mdi:magnify-plus-outline"></ha-icon></button>
         ${v.pdf && v.seiten > 1 ? `<span class="klein">${Math.min(v.bis, v.seiten)} von ${v.seiten} Seiten</span>` : ""}
         <button class="k mini" data-ansicht="oeffnen" title="In eigenem Fenster öffnen"><ha-icon icon="mdi:open-in-new"></ha-icon>Öffnen</button>
+        <button class="k mini" data-ansicht="neu" title="Nur dieses Dokument neu laden"><ha-icon icon="mdi:refresh"></ha-icon></button>
         <button class="k mini" data-ansicht="zu" title="Schließen"><ha-icon icon="mdi:close"></ha-icon></button>
       </div>`;
     }
@@ -4778,6 +4949,7 @@
       const v = this._ansichten.get(key);
       if (!v) return;
       if (aktion === "oeffnen") { this._a_belegOeffnen(v.pid); return; }
+      if (aktion === "neu") { this._ansichtLeeren(v); this._ansichtLaden(v); return; } // Zoom und Seitenzahl bleiben
       if (aktion === "zu") {
         const [id, pid] = key.split(":");
         this._ansichtAuf(id, pid, false);

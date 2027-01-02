@@ -107,3 +107,11 @@ def test_aufbau_der_ueberschrift_in_karte_und_integration_gleich():
     code = block + f"\nconsole.log(JSON.stringify({json.dumps(geraete)}.map((g) => {json.dumps(muster)}.map((m) => pebsTitel(g, m)))));"
     aus = subprocess.run([node, "-e", code], capture_output=True, text=True, check=True).stdout
     assert json.loads(aus) == erwartet
+
+
+def test_vorschau_haengt_nicht():
+    """Dokumente kommen nur über den Baustein PebsLaden (Zeitgrenze, neuer Versuch, „Neu laden“) – nie mit eigenem fetch,
+    das hängen bleiben kann (Anlass 2.1.2027: „Wird geladen …“ blieb stehen)."""
+    karte = (PAKET / "frontend" / KARTE_DATEI).read_text(encoding="utf-8")
+    assert karte.count("getDocument(") == 1 and karte.count("await fetch(s.path") == 1
+    assert "await PebsLaden.los(" in karte and "PebsLaden.stopp(" in karte
